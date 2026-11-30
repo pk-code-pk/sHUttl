@@ -1,0 +1,4 @@
+node_modules/
+dist/
+tools/osm-cache/
+data/debug.svg

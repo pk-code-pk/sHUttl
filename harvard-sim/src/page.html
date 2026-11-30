@@ -1,0 +1,130 @@
+<title>Harvard Simulator</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Figtree:wght@400;500;600;700&display=swap">
+<style>/*__CSS__*/</style>
+<!--body-->
+<canvas id="scene" aria-label="3D view of the Harvard campus"></canvas>
+
+<div id="loader">
+  <div class="loader-box">
+    <p class="eyebrow">Harvard Simulator</p>
+    <p id="loader-text">Unrolling the map</p>
+    <div class="bar"><i id="loader-bar"></i></div>
+  </div>
+</div>
+
+<div id="hud" hidden>
+  <div id="place">
+    <p id="place-zone">Harvard Yard</p>
+    <p id="place-name"></p>
+    <p id="tally"><b id="tally-n">0</b> of <span id="tally-total">0</span> places found</p>
+  </div>
+
+  <div id="corner">
+    <button id="mini" type="button" data-ui="map" aria-label="Open the map">
+      <canvas id="minimap" width="336" height="336"></canvas>
+      <span class="north" id="mini-n">N</span>
+    </button>
+    <div id="hud-btns">
+      <button type="button" data-ui="map">Map <kbd>M</kbd></button>
+      <button type="button" data-ui="list">List <kbd>L</kbd></button>
+      <button type="button" data-ui="menu">Menu <kbd>Esc</kbd></button>
+    </div>
+  </div>
+
+  <div id="toast" hidden>
+    <p class="eyebrow" id="toast-kicker"></p>
+    <p id="toast-title"></p>
+    <p id="toast-body"></p>
+  </div>
+
+  <div id="prompt" hidden><kbd id="prompt-key">E</kbd><span id="prompt-text"></span></div>
+  <p id="hint" hidden></p>
+
+  <ul id="keys">
+    <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</li>
+    <li><kbd>Shift</kbd> run</li>
+    <li><kbd>Space</kbd> jump, hold in the air to glide</li>
+    <li><kbd>B</kbd> bike</li>
+    <li><kbd>E</kbd> interact</li>
+    <li><kbd>C</kbd> hide the interface</li>
+  </ul>
+
+  <div id="touch">
+    <div id="joy"><i id="joy-knob"></i></div>
+    <div id="pad">
+      <button type="button" data-act="bike" aria-label="Bike">Bike</button>
+      <button type="button" data-act="run" aria-label="Run">Run</button>
+      <button type="button" data-act="interact" id="pad-use" aria-label="Interact">Use</button>
+      <button type="button" data-act="jump" class="big" aria-label="Jump">Jump</button>
+    </div>
+  </div>
+  <div id="bubbles"></div>
+</div>
+
+<div id="menu" hidden>
+  <div class="menu-inner">
+    <header>
+      <p class="eyebrow">Cambridge, Massachusetts · 42.374°N 71.117°W</p>
+      <h1>Harvard<br>Simulator</h1>
+      <p class="tag">The whole campus, walkable, in your browser. The Yard, the River Houses, the Quad, Allston and the Charles, at 1:1 scale.</p>
+    </header>
+
+    <div class="actions">
+      <button type="button" id="btn-play" class="primary">Enter the Yard</button>
+      <button type="button" id="btn-look">Customize</button>
+      <button type="button" id="btn-list">Bucket list</button>
+      <button type="button" id="btn-map" class="paused-only">Map</button>
+      <button type="button" id="btn-home" class="paused-only">Back to the statue</button>
+    </div>
+
+    <div class="settings">
+      <div class="set"><span>Season</span><div class="seg" data-set="season">
+        <button type="button" data-val="autumn">Autumn</button><button type="button" data-val="winter">Winter</button><button type="button" data-val="spring">Spring</button><button type="button" data-val="summer">Summer</button>
+      </div></div>
+      <div class="set"><span>Time</span><div class="seg" data-set="time">
+        <button type="button" data-val="day">Midday</button><button type="button" data-val="golden">Golden hour</button><button type="button" data-val="night">Night</button>
+      </div></div>
+      <div class="set"><span>Detail</span><div class="seg" data-set="quality">
+        <button type="button" data-val="low">Low</button><button type="button" data-val="medium">Medium</button><button type="button" data-val="high">High</button>
+      </div></div>
+      <div class="set"><span>Sound</span><div class="seg" data-set="muted">
+        <button type="button" data-val="false">On</button><button type="button" data-val="true">Off</button>
+      </div></div>
+    </div>
+
+    <p class="inscription">Enter to grow in wisdom</p>
+    <footer>
+      <p>Unofficial student project. Not affiliated with or endorsed by Harvard University.</p>
+      <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Shuttle routes from the public Harvard shuttle feed.</p>
+    </footer>
+  </div>
+</div>
+
+<div id="panel-look" class="panel" hidden>
+  <div class="sheet narrow">
+    <header><h2>Customize</h2><button type="button" class="close" data-close aria-label="Close">Done</button></header>
+    <div id="look-rows"></div>
+    <button type="button" id="look-random" class="ghost">Surprise me</button>
+  </div>
+</div>
+
+<div id="panel-list" class="panel" hidden>
+  <div class="sheet">
+    <header><h2>Bucket list</h2><button type="button" class="close" data-close aria-label="Close">Close</button></header>
+    <div class="cols">
+      <section><h3>Before you graduate</h3><ul id="quest-list"></ul></section>
+      <section><h3>Places <span id="places-count"></span></h3><ul id="place-list"></ul>
+        <button type="button" id="btn-reset" class="ghost">Start over</button></section>
+    </div>
+  </div>
+</div>
+
+<div id="panel-map" class="panel" hidden>
+  <div class="sheet wide">
+    <header><h2>Campus map</h2><p class="sub">Drag to pan, scroll to zoom. Click a place you have found, or any shuttle stop, to travel there.</p><button type="button" class="close" data-close aria-label="Close">Close</button></header>
+    <div id="map-wrap"><canvas id="bigmap"></canvas><p id="map-tip" hidden></p></div>
+  </div>
+</div>
+
+<script type="module" src="assets/app.js"></script>
