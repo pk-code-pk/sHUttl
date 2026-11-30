@@ -188,6 +188,7 @@ export class Collider {
   raycast(ox, oz, dx, dz, maxD, heightAt) {
     const S = this.segs;
     let best = maxD;
+    this.hitSeg = -1;
     const step = this.cell * 0.5;
     const seen = new Set();
     for (let d = 0; d <= maxD + step; d += step) {
@@ -206,7 +207,7 @@ export class Collider {
         if (t < 0.05 || t >= best || u < 0 || u > 1 || S[o + 4] < 2.4) continue;
         const hy = heightAt ? heightAt(t) : 1;
         if (hy > S[o + 4] || hy < S[o + 5]) continue;
-        best = t;
+        best = t; this.hitSeg = list[q];
       }
     }
     return best;

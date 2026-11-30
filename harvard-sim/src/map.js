@@ -57,6 +57,12 @@ export function createMinimap(game, base, pp) {
         g.fillStyle = '#e2a91f'; g.strokeStyle = '#14080b'; g.lineWidth = 1.2 / k;
         g.beginPath(); g.moveTo(mx, mz - 5 / k); g.lineTo(mx + 4 / k, mz); g.lineTo(mx, mz + 5 / k); g.lineTo(mx - 4 / k, mz); g.closePath(); g.fill(); g.stroke();
       }
+      for (const c of game.night ? game.night.crimes : []) {
+        if (c.done) continue;
+        const [mx, mz] = M(c.x, c.z);
+        g.fillStyle = '#3f86ff'; g.strokeStyle = '#fff'; g.lineWidth = 2 / k;
+        g.beginPath(); g.arc(mx, mz, 7 / k, 0, 7); g.fill(); g.stroke();
+      }
       for (const b of game.shuttles.buses) {
         const [mx, mz] = M(b.pos.x, b.pos.z);
         g.fillStyle = b.route.color; g.strokeStyle = '#fff'; g.lineWidth = 1.5 / k;
@@ -125,6 +131,13 @@ export function createBigMap(game, base, pp) {
       const [sx, sy] = toScreen(b.pos.x, b.pos.z);
       g.fillStyle = b.route.color; g.strokeStyle = '#fff'; g.lineWidth = 2;
       g.beginPath(); g.arc(sx, sy, 6, 0, 7); g.fill(); g.stroke();
+    }
+    for (const c of game.night ? game.night.crimes : []) {
+      if (c.done) continue;
+      const [sx, sy] = toScreen(c.x, c.z);
+      g.fillStyle = '#3f86ff'; g.strokeStyle = '#fff'; g.lineWidth = 2.5;
+      g.beginPath(); g.arc(sx, sy, 9, 0, 7); g.fill(); g.stroke();
+      g.fillStyle = '#fff'; g.font = '700 12px Figtree, system-ui, sans-serif'; g.textBaseline = 'middle'; g.fillText('Y', sx, sy + 0.5); g.textBaseline = 'top'; g.font = '600 12px Figtree, system-ui, sans-serif';
     }
     const p = game.player, [px, py] = toScreen(p.pos.x, p.pos.z);
     g.save(); g.translate(px, py); g.rotate(Math.PI - p.heading);

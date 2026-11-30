@@ -37,11 +37,16 @@ export const TIMES = {
     label: 'Night', sun: [0.35, 0.72, -0.45], sunColor: '#a9c0ff', sunI: 1.1, hemiSky: '#3f568c', hemiGround: '#20232f', hemiI: 1.5,
     skyTop: '#050814', skyHorizon: '#1b294a', fog: '#131b30', fogNear: 250, fogFar: 2200, night: 1, exposure: 1.05, glow: 0.25,
   },
+  // Not offered in the menu: the Night Proctor's Cambridge. Low full moon, close fog.
+  watch: {
+    label: 'Night watch', sun: [-0.5, 0.42, 0.38], sunColor: '#b9c8ff', sunI: 1.5, hemiSky: '#4b5d9a', hemiGround: '#1e2133', hemiI: 1.55,
+    skyTop: '#02040d', skyHorizon: '#182247', fog: '#0e1530', fogNear: 110, fogFar: 1500, night: 1, exposure: 1.12, glow: 1.1, disk: 0.9962,
+  },
 };
 
 const SKY_VERT = `varying vec3 vDir; void main() { vDir = position; vec4 p = modelViewMatrix * vec4(position, 1.0); gl_Position = projectionMatrix * p; gl_Position.z = gl_Position.w; }`;
 const SKY_FRAG = `
-  varying vec3 vDir; uniform vec3 uTop, uHorizon, uSunDir, uSunColor; uniform float uNight, uGlow, uTime;
+  varying vec3 vDir; uniform vec3 uTop, uHorizon, uSunDir, uSunColor; uniform float uNight, uGlow, uTime, uDisk;
   float hash(vec3 p) { p = fract(p * 0.3183099 + 0.1); p *= 17.0; return fract(p.x * p.y * p.z * (p.x + p.y + p.z)); }
   void main() {
     vec3 d = normalize(vDir);
@@ -50,7 +55,7 @@ const SKY_FRAG = `
     col = mix(col, uHorizon * 0.9, smoothstep(0.0, -0.2, d.y));
     float s = max(dot(d, normalize(uSunDir)), 0.0);
     col += uSunColor * (pow(s, 6.0) * 0.18 * uGlow + pow(s, 60.0) * 0.35 * uGlow);
-    col += uSunColor * smoothstep(0.9993, 0.9997, s) * mix(4.0, 1.6, uNight);
+    col += uSunColor * smoothstep(uDisk, uDisk + 0.0004, s) * mix(4.0, 1.6, uNight);
     if (uNight > 0.5 && d.y > 0.0) {
       vec3 g = floor(d * 190.0);
       float st = hash(g);
@@ -84,7 +89,7 @@ export function createEnv(scene, renderer) {
 
   const skyU = {
     uTop: { value: new THREE.Color() }, uHorizon: { value: new THREE.Color() }, uSunDir: { value: new THREE.Vector3(0, 1, 0) },
-    uSunColor: { value: new THREE.Color() }, uNight: env.uniforms.uNight, uGlow: { value: 0.4 }, uTime: env.uniforms.uTime,
+    uSunColor: { value: new THREE.Color() }, uNight: env.uniforms.uNight, uGlow: { value: 0.4 }, uTime: env.uniforms.uTime, uDisk: { value: 0.9993 },
   };
   const sky = new THREE.Mesh(new THREE.SphereGeometry(100, 24, 12), new THREE.ShaderMaterial({ uniforms: skyU, vertexShader: SKY_VERT, fragmentShader: SKY_FRAG, side: THREE.BackSide, depthWrite: false, fog: false }));
   sky.frustumCulled = false; sky.renderOrder = -10;
@@ -104,7 +109,7 @@ export function createEnv(scene, renderer) {
     if (S.snow) hemi.groundColor.lerp(new THREE.Color('#aab4c4'), T.night ? 0.25 : 0.6);
     skyU.uTop.value.set(T.skyTop); skyU.uHorizon.value.set(T.skyHorizon);
     if (S.snow && !T.night) { skyU.uTop.value.lerp(new THREE.Color('#8fa6c2'), 0.45); skyU.uHorizon.value.lerp(new THREE.Color('#e8eef4'), 0.5); }
-    skyU.uSunDir.value.copy(env.sunDir); skyU.uSunColor.value.set(T.sunColor); skyU.uGlow.value = T.glow;
+    skyU.uSunDir.value.copy(env.sunDir); skyU.uSunColor.value.set(T.sunColor); skyU.uGlow.value = T.glow; skyU.uDisk.value = T.disk || 0.9993;
     scene.fog.color.set(T.fog);
     if (S.snow && !T.night) scene.fog.color.lerp(new THREE.Color('#e3e9f0'), 0.5);
     scene.fog.near = T.fogNear; scene.fog.far = T.fogFar * (env.fogScale || 1);

@@ -62,9 +62,9 @@ export function createUI(game, ui = {}) {
 
   // ---------- speech bubbles pinned to points in the world
   const bubbles = [], v = new THREE.Vector3();
-  ui.bubble = (pos, text, ms = 2600) => {
+  ui.bubble = (pos, text, ms = 2600, cls = '') => {
     const d = document.createElement('div');
-    d.className = 'bubble'; d.textContent = text;
+    d.className = `bubble ${cls}`; d.textContent = text;
     el.bubbles.appendChild(d);
     bubbles.push({ d, pos: pos.clone ? pos.clone() : new THREE.Vector3(pos.x, pos.y, pos.z), until: performance.now() + ms });
   };
@@ -79,6 +79,35 @@ export function createUI(game, ui = {}) {
     }
     if (edgeT > 0) { edgeT -= dt; ui.hint('That is the edge of the map. Campus is the other way.'); }
   };
+
+  // ---------- Night Proctor read-outs
+  const hero = { pips: $('pips'), combo: $('combo'), comboN: $('combo-n'), crime: $('crime-text'), dist: $('crime-m'), arrow: $('crime-arrow'), vignette: $('vignette'), row: $('set-watch') };
+  let hHealth = -1, hCombo = -1, hCrime = '', hDist = '';
+  ui.hero = (d) => {
+    if (d.health !== hHealth) {
+      hHealth = d.health; hero.pips.textContent = '';
+      for (let i = 0; i < d.max; i++) { const e = document.createElement('i'); if (i >= d.health) e.className = 'off'; hero.pips.appendChild(e); }
+    }
+    if (d.combo !== hCombo) {
+      hero.combo.classList.toggle('on', d.combo >= 2); hero.combo.classList.toggle('hot', d.combo >= 8);
+      if (d.combo >= 2) { hero.comboN.textContent = `×${d.combo}`; hero.combo.classList.remove('pop'); void hero.combo.offsetWidth; hero.combo.classList.add('pop'); }
+      hCombo = d.combo;
+    }
+    if (d.crime !== hCrime) { hCrime = d.crime; hero.crime.textContent = d.crime; }
+    const dist = d.dist < 0 ? '' : d.dist < 15 ? 'Right here' : `${Math.round(d.dist / 5) * 5} m`;
+    if (dist !== hDist) { hDist = dist; hero.dist.textContent = dist; }
+    hero.arrow.style.visibility = d.dist < 15 ? 'hidden' : 'visible';
+    hero.arrow.style.transform = `rotate(${d.bearing}rad)`;
+  };
+  let flashT = null;
+  ui.flash = () => { hero.vignette.classList.add('hit'); clearTimeout(flashT); flashT = setTimeout(() => hero.vignette.classList.remove('hit'), 180); };
+  ui.showWatch = () => { hero.row.hidden = false; };
+  if (state.proctor) ui.showWatch();
+  let taps = 0, tapT = null;
+  $('inscription').addEventListener('click', () => {
+    taps++; clearTimeout(tapT); tapT = setTimeout(() => { taps = 0; }, 1600);
+    if (taps >= 5) { taps = 0; game.unlockNight(); }
+  });
 
   // ---------- menu
   ui.showMenu = (paused) => {
@@ -137,7 +166,7 @@ export function createUI(game, ui = {}) {
     const ql = $('quest-list'); ql.textContent = '';
     for (const q of QUESTS) {
       const done = !!state.quests[q.id];
-      if (q.id === 'swim' && !done) continue;
+      if (q.secret && !done && !(q.id === 'crimes' && state.proctor)) continue;
       const li = document.createElement('li');
       if (done) li.className = 'done';
       const t = document.createElement('span'); t.textContent = q.text; li.appendChild(t);

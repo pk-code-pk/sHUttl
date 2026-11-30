@@ -43,6 +43,26 @@ function bodyGeo(look) {
     if (look.hairStyle === 'bun') gb.blob(0, 1.86, -0.1, 0.09, 0.09, 0.09, 0);
     if (look.hat === 'cap') { gb.color(C(look.top)); gb.blob(0, 1.76, -0.01, 0.2, 0.12, 0.2, 1); gb.box(0, 1.74, 0.2, 0.2, 0.025, 0.16); }
   }
+  if (look.mask) {
+    gb.rgb(0.03, 0.03, 0.04); gb.box(0, 1.6, 0.14, 0.33, 0.085, 0.08);
+    gb.rgb(0.95, 0.95, 0.9); gb.box(-0.07, 1.625, 0.215, 0.05, 0.035, 0.012); gb.box(0.07, 1.625, 0.215, 0.05, 0.035, 0.012);
+  }
+  if (look.hat === 'mortar') {
+    gb.rgb(0.035, 0.035, 0.045); gb.blob(0, 1.76, -0.01, 0.2, 0.13, 0.2, 1); gb.box(0, 1.86, 0, 0.5, 0.035, 0.5, Math.PI / 4);
+    gb.color(C('#dcb766')); gb.box(0, 1.895, 0, 0.05, 0.03, 0.05); gb.box(0.2, 1.7, 0.2, 0.03, 0.2, 0.03);
+  }
+  if (look.stole) {
+    gb.color(C(look.stole)); gb.box(-0.12, 0.92, 0.137, 0.075, 0.5, 0.02); gb.box(0.12, 0.92, 0.137, 0.075, 0.5, 0.02);
+  }
+  if (look.letter === 'Y') {
+    const z = 0.139, w = 0.028;
+    const stroke = (x0, y0, x1, y1) => {
+      const dx = x1 - x0, dy = y1 - y0, l = Math.hypot(dx, dy), nx = (-dy / l) * w, ny = (dx / l) * w;
+      gb.quad(x0 - nx, y0 - ny, z, x1 - nx, y1 - ny, z, x1 + nx, y1 + ny, z, x0 + nx, y0 + ny, z);
+      gb.quad(x0 + nx, y0 + ny, z, x1 + nx, y1 + ny, z, x1 - nx, y1 - ny, z, x0 - nx, y0 - ny, z);
+    };
+    gb.rgb(0.96, 0.96, 0.94); stroke(0, 1.0, 0, 1.17); stroke(0, 1.16, -0.1, 1.33); stroke(0, 1.16, 0.1, 1.33);
+  }
   if (look.bag === 'backpack') { gb.color(C('#3a3d44')); gb.box(0, 0.98, -0.21, 0.32, 0.4, 0.15); gb.color(C('#55585f')); gb.box(0, 1.02, -0.3, 0.2, 0.16, 0.05); }
   return gb.geometry();
 }
@@ -76,8 +96,23 @@ export function makeCharacter(look = DEFAULT_LOOK, shadows = true) {
   build(look);
   const ch = { group, rig, parts, phase: Math.random() * 6, setLook: build };
 
-  // state: {speed, air, glide, bike, sit}
+  // state: {speed, air, glide, bike, sit, hero, pose, attack: {t, kind}}
   ch.animate = (dt, s) => {
+    ch.locomote(dt, s);
+    const { armL, armR, legL, legR } = parts;
+    if (s.pose === 'spray') { armR.rotation.x = -1.45 + Math.sin(ch.phase * 5) * 0.18; armR.rotation.z = 0.1; }
+    else if (s.pose === 'windup') { armR.rotation.x = -2.9; armR.rotation.z = 0.25; armL.rotation.x = -0.9; rig.rotation.x = -0.12; }
+    else if (s.pose === 'guard') { armR.rotation.x = -1.5; armL.rotation.x = -1.5; armL.rotation.z = 0.35; armR.rotation.z = -0.35; }
+    else if (s.pose === 'reel') { armR.rotation.x = 0.9; armL.rotation.x = 0.9; rig.rotation.x = -0.35; }
+    if (s.air && s.glide && s.hero) { armL.rotation.x = armR.rotation.x = 0.15; armL.rotation.z = -1.35; armR.rotation.z = 1.35; rig.rotation.x = 0.75; legL.rotation.x = legR.rotation.x = 0.2; }
+    if (s.attack) {
+      const k = Math.sin(Math.min(1, s.attack.t) * Math.PI);
+      if (s.attack.kind === 'kick') { legR.rotation.x = -1.55 * k; rig.rotation.x = -0.25 * k; armL.rotation.x = -0.8 * k; }
+      else if (s.attack.kind === 'left') { armL.rotation.x = -1.75 * k; armL.rotation.z = 0.15 * k; rig.rotation.x = 0.2 * k; armR.rotation.x = -0.9; }
+      else { armR.rotation.x = -1.75 * k; armR.rotation.z = -0.15 * k; rig.rotation.x = 0.2 * k; armL.rotation.x = -0.9; }
+    }
+  };
+  ch.locomote = (dt, s) => {
     const { body, armL, armR, legL, legR } = parts;
     const speed = s.speed || 0;
     if (s.bike) {
@@ -164,4 +199,58 @@ export function makeUmbrella(color = '#a51c30') {
   const mesh = new THREE.Mesh(gb.geometry(), new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }));
   mesh.castShadow = true;
   return mesh;
+}
+
+// The Night Proctor's academic gown: a small cloth grid that hangs, streams behind when running
+// and spreads into a wing when gliding. Black outside, crimson lining.
+export function makeCape() {
+  const ROWS = 7, COLS = 5;
+  const pos = new Float32Array(ROWS * COLS * 3), idx = [];
+  for (let r = 0; r < ROWS - 1; r++) for (let c = 0; c < COLS - 1; c++) {
+    const a = r * COLS + c, b = a + 1, d = a + COLS, e = d + 1;
+    idx.push(a, d, b, b, d, e);
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  geo.setIndex(idx);
+  const group = new THREE.Group();
+  const outer = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: '#23232f', side: THREE.FrontSide }));
+  const lining = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: '#a51c30', side: THREE.BackSide }));
+  outer.castShadow = true; outer.frustumCulled = lining.frustumCulled = false;
+  group.add(outer, lining);
+  let spread = 0, flow = 0, time = Math.random() * 10;
+  const update = (dt, s) => {
+    time += dt;
+    const speed = s.speed || 0;
+    spread += ((s.glide ? 1 : 0) - spread) * Math.min(1, dt * 7);
+    const wantFlow = s.air ? 1.15 : Math.min(1.1, speed * 0.1);
+    flow += (wantFlow - flow) * Math.min(1, dt * 5);
+    for (let r = 0; r < ROWS; r++) {
+      const t = r / (ROWS - 1);
+      for (let c = 0; c < COLS; c++) {
+        const u = (c / (COLS - 1)) * 2 - 1, o = (r * COLS + c) * 3;
+        const wave = Math.sin(time * 9 - t * 5 + u * 1.3) * 0.05 * t * (0.35 + Math.min(1.6, speed * 0.09));
+        // hanging / streaming
+        const w0 = 0.25 + 0.2 * t, L = 1.3, th = flow * (0.55 + 0.45 * t);
+        const hx = u * w0, hy = 1.43 - L * t * Math.cos(th) + wave * 0.5, hz = -0.15 - L * t * Math.sin(th) - 0.04 * t + wave;
+        // wing
+        const w1 = 0.3 + 1.45 * Math.sin(Math.min(1, t * 1.25) * Math.PI / 2);
+        const gx = u * w1, gy = 1.4 - 0.12 * t - Math.abs(u) * 0.16 * t + wave * 0.6, gz = -0.12 - 1.35 * t;
+        pos[o] = hx + (gx - hx) * spread; pos[o + 1] = hy + (gy - hy) * spread; pos[o + 2] = hz + (gz - hz) * spread;
+      }
+    }
+    geo.attributes.position.needsUpdate = true;
+    geo.computeVertexNormals();
+  };
+  update(0, {});
+  return { group, update };
+}
+
+export function heroLook(base) {
+  return { skin: base.skin, hair: base.hair, hairStyle: base.hairStyle === 'bun' ? 'short' : base.hairStyle, top: '#2a2a38', bottom: '#1c1c26', hat: 'mortar', bag: 'none', mask: true, stole: '#a51c30' };
+}
+
+export function yalieLook(rand, captain) {
+  const O = LOOK_OPTIONS, pick = (a) => a[Math.floor(rand() * a.length) % a.length];
+  return { skin: pick(O.skin), hair: pick(O.hair.slice(0, 6)), hairStyle: pick(['short', 'long', 'buzz']), top: captain ? '#f1ece0' : '#0f2d5c', bottom: captain ? '#0f2d5c' : '#b9a27a', hat: captain ? 'cap' : 'none', bag: 'none', mask: true, letter: 'Y', stole: captain ? '#0f2d5c' : undefined };
 }

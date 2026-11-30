@@ -52,6 +52,12 @@ export function createAudio(state) {
   audio.gobble = () => { for (let i = 0; i < 6; i++) tone(520 - i * 28, 0.07, 'sawtooth', 0.05, i * 0.06, 0.8); };
   audio.meow = () => tone(620, 0.42, 'triangle', 0.1, 0, 1.5);
   audio.splash = () => { thud(0.4, 500, 0.5); thud(0.25, 1500, 0.35); };
+  audio.hit = (combo = 1) => { thud(0.34, 420, 0.1); tone(170 + Math.min(12, combo) * 26, 0.11, 'square', 0.07, 0, 0.7); };
+  audio.whoosh = () => thud(0.12, 1900, 0.22);
+  audio.zip = () => { tone(260, 0.3, 'sawtooth', 0.045, 0, 4.5); thud(0.16, 2600, 0.3); };
+  audio.hurt = () => { tone(150, 0.26, 'sawtooth', 0.12, 0, 0.55); thud(0.3, 250, 0.16); };
+  audio.tell = () => tone(1480, 0.09, 'square', 0.05);
+  audio.sting = () => { [110, 130.8, 164.8, 220].forEach((f, i) => tone(f, 2.6, 'sawtooth', 0.045, i * 0.05)); tone(55, 3, 'sine', 0.16); };
   audio.bikeBell = () => { tone(2100, 0.5, 'sine', 0.09); tone(2640, 0.5, 'sine', 0.06, 0.09); };
 
   audio.update = (dt, speed) => {

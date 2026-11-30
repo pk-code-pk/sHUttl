@@ -17,13 +17,15 @@ export const QUESTS = [
   { id: 'bike', text: 'Hit top speed on a bike' },
   { id: 'turkey', text: 'Meet a campus turkey' },
   { id: 'remy', text: 'Find Remy the cat' },
-  { id: 'swim', text: 'Fall in the Charles' },
+  { id: 'swim', text: 'Fall in the Charles', secret: true },
+  { id: 'veritas', text: 'Find out what wakes after dark', secret: true },
+  { id: 'crimes', text: 'Foil five pranks as the Night Proctor', secret: true, total: 5 },
   { id: 'all', text: 'Discover every landmark', total: 0 },
 ];
 
 export function loadState() {
   const state = {
-    look: { ...DEFAULT_LOOK }, discovered: [], quests: {}, season: 'autumn', time: 'day', quality: null, muted: false, luck: 0, seenHelp: false,
+    look: { ...DEFAULT_LOOK }, discovered: [], quests: {}, season: 'autumn', time: 'day', quality: null, muted: false, luck: 0, seenHelp: false, proctor: false, crimes: 0, bestCombo: 0, watch: false,
   };
   try {
     const raw = JSON.parse(localStorage.getItem(KEY) || 'null');
@@ -32,6 +34,7 @@ export function loadState() {
       state.look = { ...DEFAULT_LOOK, ...(raw.look || {}) };
       if (!Array.isArray(state.discovered)) state.discovered = [];
       if (!state.quests || typeof state.quests !== 'object') state.quests = {};
+      state.watch = false; // always start off duty
     }
   } catch { /* start fresh */ }
   let timer = null;
@@ -44,6 +47,6 @@ export function loadState() {
       } catch { /* not persisted this session */ }
     }, 250);
   };
-  state.reset = () => { state.discovered = []; state.quests = {}; state.luck = 0; state.save(); };
+  state.reset = () => { state.discovered = []; state.quests = {}; state.luck = 0; state.crimes = 0; state.bestCombo = 0; state.save(); };
   return state;
 }

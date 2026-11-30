@@ -2,19 +2,20 @@
 export function createInput(canvas) {
   const input = {
     move: { x: 0, y: 0 }, look: { dx: 0, dy: 0 }, turn: 0, zoom: 0, run: false, jumpHeld: false,
-    locked: false, enabled: false, touch: false, used: false,
+    locked: false, enabled: false, touch: false, used: false, hero: false, typed: '',
     _pressed: new Set(), _keys: new Set(), _joy: { x: 0, y: 0 }, _btn: { run: false, jump: false },
     take(a) { if (this._pressed.has(a)) { this._pressed.delete(a); return true; } return false; },
     press(a) { this._pressed.add(a); },
     clear() { this._pressed.clear(); this._keys.clear(); this._joy.x = this._joy.y = 0; this._btn.jump = false; },
   };
-  const ACTIONS = { Space: 'jump', KeyE: 'interact', KeyF: 'interact', Enter: 'interact', KeyB: 'bike', KeyM: 'map', Escape: 'menu', KeyP: 'menu', KeyR: 'respawn', KeyT: 'time', KeyL: 'list', KeyC: 'photo' };
+  const ACTIONS = { Space: 'jump', KeyE: 'interact', KeyF: 'grapple', KeyQ: 'grapple', KeyJ: 'strike', KeyK: 'counter', KeyN: 'night', Enter: 'interact', KeyB: 'bike', KeyM: 'map', Escape: 'menu', KeyP: 'menu', KeyR: 'respawn', KeyT: 'time', KeyL: 'list', KeyC: 'photo' };
   const typing = (e) => /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '');
 
   addEventListener('keydown', (e) => {
     if (typing(e) || e.metaKey || e.ctrlKey) return;
     if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
     if (e.repeat) return;
+    if (e.key && e.key.length === 1) input.typed = (input.typed + e.key.toLowerCase()).slice(-12);
     input._keys.add(e.code);
     if (ACTIONS[e.code]) input._pressed.add(ACTIONS[e.code]);
     input.used = true;
@@ -23,19 +24,27 @@ export function createInput(canvas) {
   addEventListener('blur', () => input._keys.clear());
 
   // --- mouse
-  let dragging = false;
+  let dragging = false, dragMoved = 0;
   const SENS = 0.0026;
   canvas.addEventListener('mousedown', (e) => {
     if (!input.enabled || input.touch) return;
-    dragging = true;
+    dragging = true; dragMoved = 0;
+    if (input.hero) {
+      if (e.button === 2) input._pressed.add('counter');
+      else if (e.button === 0 && input.locked) input._pressed.add('strike');
+    }
     if (!input.locked && e.button === 0) {
       try { const r = canvas.requestPointerLock?.(); if (r && r.catch) r.catch(() => {}); } catch { /* no pointer lock here */ }
     }
   });
-  addEventListener('mouseup', () => { dragging = false; });
+  addEventListener('mouseup', (e) => {
+    // without pointer lock a drag looks around, so only a clean click throws a punch
+    if (dragging && input.hero && input.enabled && !input.locked && e.button === 0 && dragMoved < 6) input._pressed.add('strike');
+    dragging = false;
+  });
   addEventListener('mousemove', (e) => {
     if (!input.enabled) return;
-    if (input.locked || dragging) { input.look.dx += e.movementX * SENS; input.look.dy += e.movementY * SENS; }
+    if (input.locked || dragging) { input.look.dx += e.movementX * SENS; input.look.dy += e.movementY * SENS; dragMoved += Math.abs(e.movementX) + Math.abs(e.movementY); }
   });
   document.addEventListener('pointerlockchange', () => { input.locked = document.pointerLockElement === canvas; });
   canvas.addEventListener('wheel', (e) => { if (input.enabled) { input.zoom += e.deltaY; e.preventDefault(); } }, { passive: false });

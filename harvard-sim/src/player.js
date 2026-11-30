@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { makeCharacter, makeBike, makeUmbrella } from './character.js';
+import { makeCharacter, makeBike, makeUmbrella, makeCape, heroLook } from './character.js';
 
 const WALK = 4.4, RUN = 8.6, BIKE = 12.5, BIKE_FAST = 17, GLIDE = 9.5;
 const GRAVITY = 21, JUMP = 7.2, RADIUS = 0.42;
+// the Night Proctor moves differently
+const WALK_H = 5.4, RUN_H = 11.5, JUMP_H = 9.6, GLIDE_H = 16.5, DIVE_H = 28;
 
 export function createPlayer(game, look) {
   const { scene, world, collider, camera } = game;
@@ -11,7 +13,12 @@ export function createPlayer(game, look) {
   const bike = makeBike(); bike.visible = false; ch.group.add(bike);
   const umbrella = makeUmbrella(); umbrella.visible = false; umbrella.position.set(0.3, 1.0, 0.1); ch.group.add(umbrella);
 
+  const cape = makeCape(); cape.group.visible = false; ch.group.add(cape.group);
+  const rope = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)), new THREE.LineBasicMaterial({ color: '#e9e4d6' }));
+  rope.frustumCulled = false; rope.visible = false; scene.add(rope);
+
   const p = {
+    hero: false, grapple: null, dash: null, attackT: 0, attackKind: 'right', diving: false, pose: null,
     ch, pos: new THREE.Vector3(-28, 0, -6), vel: new THREE.Vector3(), vy: 0, heading: Math.PI / 2,
     onGround: true, mode: 'walk', gliding: false, speed: 0, frozen: false, hidden: false, focus: null,
     lastSafe: new THREE.Vector3(-28, 0, -6), airTime: 0, glideTime: 0, topSpeed: 0,
@@ -19,7 +26,14 @@ export function createPlayer(game, look) {
   };
   p.cam.target.copy(p.pos).y += 1.5;
 
-  p.setLook = (l) => ch.setLook(l);
+  let baseLook = look;
+  p.setLook = (l) => { baseLook = l; ch.setLook(p.hero ? heroLook(l) : l); };
+  p.setHero = (on) => {
+    p.hero = on; cape.group.visible = on; p.grapple = null; p.dash = null; rope.visible = false; p.diving = false;
+    if (on) p.setMode('walk');
+    ch.setLook(on ? heroLook(baseLook) : baseLook);
+  };
+  p.startGrapple = (x, y, z) => { p.grapple = { x, y, z, t: 0 }; p.dash = null; rope.visible = true; };
   p.teleport = (x, z, y = 0, heading) => {
     p.pos.set(x, y, z); p.vel.set(0, 0, 0); p.vy = 0;
     if (y < 0.5) {
@@ -57,7 +71,25 @@ export function createPlayer(game, look) {
     if (input.turn) { cam.yaw -= input.turn * dt * 2.2; }
     if (input.zoom) { cam.dist = Math.max(2.2, Math.min(60, cam.dist * Math.exp(input.zoom * 0.0011))); input.zoom = 0; }
 
-    if (!p.frozen) {
+    if (!p.frozen && p.grapple) {
+      // --- reeling in on the grapple line: straight to the ledge, then vault over it
+      const g = p.grapple; g.t += dt;
+      const dx = g.x - p.pos.x, dy = g.y - p.pos.y, dz = g.z - p.pos.z, d = Math.hypot(dx, dy, dz) || 1;
+      const sp = Math.min(75, 28 + g.t * 140);
+      p.heading = Math.atan2(dx, dz); p.onGround = false; p.gliding = false; umbrella.visible = false;
+      if (d < sp * dt + 0.8 || g.t > 2.5) {
+        const s = collider.solidAt(g.x, g.z), hl = Math.hypot(dx, dz) || 1;
+        p.pos.set(g.x, Math.max(g.y, s ? s.top(g.x, g.z) : 0) + 0.25, g.z);
+        p.vel.set((dx / hl) * 6, 0, (dz / hl) * 6); p.vy = input.jumpHeld ? 15.5 : 6.5; p.airTime = 0;
+        p.grapple = null; rope.visible = false;
+      } else {
+        p.pos.x += (dx / d) * sp * dt; p.pos.y += (dy / d) * sp * dt; p.pos.z += (dz / d) * sp * dt;
+        const a = rope.geometry.attributes.position.array;
+        a[0] = p.pos.x; a[1] = p.pos.y + 1.45; a[2] = p.pos.z; a[3] = g.x; a[4] = g.y; a[5] = g.z;
+        rope.geometry.attributes.position.needsUpdate = true;
+      }
+      p.speed = sp;
+    } else if (!p.frozen) {
       // --- desired velocity in camera space
       const fx = -Math.sin(cam.yaw), fz = -Math.cos(cam.yaw);
       const rx = Math.cos(cam.yaw), rz = -Math.sin(cam.yaw);
@@ -65,11 +97,18 @@ export function createPlayer(game, look) {
       const ml = Math.hypot(mx, mz);
       if (ml > 1) { mx /= ml; mz /= ml; }
       const airborne = !p.onGround;
-      let top = p.mode === 'bike' ? (input.run ? BIKE_FAST : BIKE) : input.run ? RUN : WALK;
-      if (p.gliding) top = GLIDE;
+      let top = p.mode === 'bike' ? (input.run ? BIKE_FAST : BIKE) : p.hero ? (input.run ? RUN_H : WALK_H) : input.run ? RUN : WALK;
+      if (p.gliding) top = p.hero ? (p.diving ? DIVE_H : GLIDE_H) : GLIDE;
+      if (p.gliding && p.hero && ml < 0.15) { mx = Math.sin(p.heading); mz = Math.cos(p.heading); } // the cape carries you forward
       const accel = p.mode === 'bike' ? 3.2 : airborne ? 3.5 : 11;
       const k = Math.min(1, accel * dt);
-      p.vel.x += (mx * top - p.vel.x) * k; p.vel.z += (mz * top - p.vel.z) * k;
+      if (p.dash) {
+        // combat lunge: close the gap to the target, then land the hit
+        const d = p.dash, ex = d.e.pos.x - p.pos.x, ez = d.e.pos.z - p.pos.z, dl = Math.hypot(ex, ez) || 1;
+        d.t += dt;
+        if (dl <= d.stop || d.t > 0.42) { p.vel.set(0, 0, 0); p.heading = Math.atan2(ex, ez); p.dash = null; d.done(dl <= d.stop + 1.3); }
+        else { p.vel.x = (ex / dl) * 26; p.vel.z = (ez / dl) * 26; }
+      } else { p.vel.x += (mx * top - p.vel.x) * k; p.vel.z += (mz * top - p.vel.z) * k; }
       p.speed = Math.hypot(p.vel.x, p.vel.z);
       if (p.speed > 0.4) {
         const want = Math.atan2(p.vel.x, p.vel.z);
@@ -79,10 +118,10 @@ export function createPlayer(game, look) {
       if (p.mode === 'bike') p.topSpeed = Math.max(p.topSpeed, p.speed);
 
       // --- jump / glide
-      if (input.take('jump') && p.onGround) { p.vy = p.mode === 'bike' ? JUMP * 0.75 : JUMP; p.onGround = false; game.audio?.jump(); }
+      if (input.take('jump') && p.onGround) { p.vy = p.mode === 'bike' ? JUMP * 0.75 : p.hero ? JUMP_H : JUMP; p.onGround = false; game.audio?.jump(); }
       const floorBelow = Math.max(collider.floorAt(p.pos.x, p.pos.z, p.pos.y), world.isWater(p.pos.x, p.pos.z) ? -0.55 : 0);
-      p.gliding = airborne && input.jumpHeld && p.vy < -1.5 && p.pos.y - floorBelow > 2.5 && p.mode === 'walk';
-      umbrella.visible = p.gliding;
+      p.gliding = airborne && input.jumpHeld && p.vy < (p.hero ? 2.5 : -1.5) && p.pos.y - floorBelow > (p.hero ? 1.5 : 2.5) && p.mode === 'walk';
+      umbrella.visible = p.gliding && !p.hero;
 
       // --- horizontal move in small sub-steps so thin walls cannot be tunnelled
       const dist = p.speed * dt;
@@ -107,7 +146,13 @@ export function createPlayer(game, look) {
       const floor = collider.floorAt(p.pos.x, p.pos.z, p.pos.y);
       if (!p.onGround) {
         p.vy -= GRAVITY * dt;
-        if (p.gliding) { p.vy = Math.max(p.vy, -2.4); p.glideTime += dt; }
+        if (p.gliding) {
+          p.glideTime += dt;
+          if (!p.hero) p.vy = Math.max(p.vy, -2.4);
+          else if (input.run) { p.vy = Math.max(p.vy - 30 * dt, -30); p.diving = true; }           // dive for speed
+          else if (p.diving) { p.diving = false; p.vy = Math.min(12, Math.max(4, -p.vy * 0.5)); game.audio?.whoosh?.(); } // pull up
+          else if (p.vy < -1.9) p.vy = Math.min(-1.9, p.vy + 60 * dt);
+        } else p.diving = false;
         p.pos.y += p.vy * dt; p.airTime += dt;
         if (p.pos.y <= floor) {
           if (floor < 0.4 && world.isWater(p.pos.x, p.pos.z)) {
@@ -129,7 +174,12 @@ export function createPlayer(game, look) {
     ch.group.visible = !p.hidden;
     ch.group.position.set(p.pos.x, p.pos.y + 0.1, p.pos.z);
     ch.group.rotation.y = p.heading;
-    ch.animate(dt, { speed: p.speed, air: !p.onGround, glide: p.gliding, bike: p.mode === 'bike' });
+    if (p.attackT > 0) p.attackT -= dt;
+    ch.animate(dt, {
+      speed: p.speed, air: !p.onGround, glide: p.gliding, bike: p.mode === 'bike', hero: p.hero, pose: p.pose,
+      attack: p.attackT > 0 ? { t: 1 - p.attackT / 0.28, kind: p.attackKind } : null,
+    });
+    if (p.hero) cape.update(dt, { speed: p.speed, air: !p.onGround, glide: p.gliding });
     if (p.gliding) umbrella.rotation.z = Math.sin(performance.now() * 0.003) * 0.06;
 
     p.updateCamera(dt, p.focus);
@@ -162,6 +212,13 @@ export function createPlayer(game, look) {
     camera.position.copy(cam.target).addScaledVector(camDir, cam.curDist);
     const minY = Math.max(0.35, collider.floorAt(camera.position.x, camera.position.z, camera.position.y + 0.3, 0) + 0.3);
     if (camera.position.y < minY) camera.position.y = minY;
+    if (cam.shake > 0) {
+      camera.position.x += (Math.random() - 0.5) * cam.shake; camera.position.y += (Math.random() - 0.5) * cam.shake * 0.6; camera.position.z += (Math.random() - 0.5) * cam.shake;
+      cam.shake = Math.max(0, cam.shake - dt * 1.8);
+    }
+    // a little speed stretch when grappling or diving
+    const fov = 58 + (p.hero ? Math.min(17, Math.max(0, p.speed - 12) * 0.75) : 0);
+    if (Math.abs(camera.fov - fov) > 0.05) { camera.fov += (fov - camera.fov) * Math.min(1, dt * 5); camera.updateProjectionMatrix(); }
     camera.lookAt(cam.target);
   };
   return p;

@@ -17,6 +17,20 @@ affiliated with or endorsed by Harvard University.
   umbrella to float back down, a bike, turkeys, and Remy the cat somewhere in the Yard.
 - Keyboard and mouse, or touch (joystick and buttons). Progress is kept in the browser.
 
+### The secret
+
+There is a hidden mode. Type `veritas`, rub John Harvard's shoe after dark, or tap the
+inscription on the menu five times, and you become the Night Proctor: mortarboard, mask and
+academic gown. Yale pranksters are loose on campus (painting the statue blue, stealing the Game
+ball, hoisting a banner on Memorial Hall) and blue beams mark where.
+
+- **Grapple**: look at a building and press `F` to zip to its roof. Hold jump on arrival to launch.
+- **Glide**: hold jump in the air to spread the gown. Hold `Shift` to dive, release to swoop up.
+- **Brawl**: click or `J` to strike (you lunge to the nearest prankster), right click or `K` to
+  counter when one flashes a warning. Combos hit harder; gliding into someone flattens them.
+
+Once found, `N` or the "After dark" menu row switches it on and off. The code is in `src/night.js`.
+
 ## Run it
 
 ```

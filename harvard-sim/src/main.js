@@ -14,6 +14,7 @@ import { createLife } from './npc.js';
 import { createUI } from './ui.js';
 import { renderBaseMap, createMinimap, createBigMap } from './map.js';
 import { createAudio } from './audio.js';
+import { createNight } from './night.js';
 import { loadState, QUESTS } from './state.js';
 import { project } from './shared/geom.js';
 
@@ -98,6 +99,7 @@ async function boot() {
   const minimap = createMinimap(game, base, pp);
   game.bigmap = createBigMap(game, base, pp);
   const particles = createParticles(scene, env, Q);
+  const night = (game.night = createNight(game));
 
   // street names for the place read-out
   const roadCells = new Map();
@@ -140,12 +142,25 @@ async function boot() {
     else if (game.mode === 'play') { input.enabled = true; input.clear(); }
   };
   game.setSetting = (key, val) => {
-    if (key === 'season' || key === 'time') { state[key] = val; env.apply(state.season, state.time); audio.night = state.time === 'night'; audio.season = state.season; }
+    if (key === 'season' || key === 'time') { state[key] = val; env.apply(state.season, night.active ? 'watch' : state.time); audio.night = night.active || state.time === 'night'; audio.season = state.season; }
+    else if (key === 'watch') { state.watch = val === 'true' || val === true; if (state.watch) night.enter(); else night.exit(); }
     else if (key === 'quality') { state.quality = val; applyQuality(); env.apply(); if (val !== Q) ui.toast('Detail', `Set to ${val}`, 'Tree and crowd density change the next time you load the page.', 4200); }
     else if (key === 'muted') { state.muted = val === 'true' || val === true; audio.setMuted(state.muted); }
     state.save();
   };
+  // The secret. Three ways in: type the motto, rub the shoe after dark, or tap the inscription.
+  game.unlockNight = () => {
+    const first = !state.proctor;
+    state.proctor = true; state.watch = true; state.save();
+    ui.showWatch(); ui.syncSettings();
+    night.enter();
+    if (first) complete('veritas');
+  };
+  game.toggleNight = () => { if (!state.proctor) return; game.setSetting('watch', !night.active); ui.syncSettings(); };
+  let slow = 0;
+  game.slowmo = (sec) => { slow = Math.max(slow, sec); };
   game.questProgress = (q) => {
+    if (q.id === 'crimes') return `${Math.min(5, state.crimes || 0)}/5`;
     if (q.id === 'houses') return `${world.landmarks.filter((l) => l.group === 'house' && game.found.has(l.id)).length}/12`;
     if (q.id === 'all') return `${game.found.size}/${world.landmarks.length}`;
     return '';
@@ -162,13 +177,13 @@ async function boot() {
   };
   game.splash = () => { audio.splash(); ui.toast('The Charles', 'You fell in', 'Cleaner than it used to be. Back on dry land you go.', 4200); complete('swim'); };
 
-  const complete = (id) => {
+  const complete = (game.complete = (id) => {
     if (state.quests[id]) return;
     state.quests[id] = 1; state.save();
     const q = QUESTS.find((x) => x.id === id);
     ui.toast('Bucket list', q.text, `${Object.keys(state.quests).length} of ${QUESTS.length} done`, 4200);
     audio.quest();
-  };
+  });
   const discover = (l) => {
     game.found.add(l.id); state.discovered = [...game.found]; state.save();
     beacons.hide(l.id);
@@ -188,6 +203,7 @@ async function boot() {
     b.wait = Math.min(b.wait, 2.2); audio.ding();
     ui.toast(b.route.name, 'On board', `Next stop: ${shuttles.nextStop(b).name}. Get off at any stop.`, 3600);
   };
+  game.leaveBus = () => leaveBus(false);
   function leaveBus(atStop = true) {
     const b = shuttles.riding;
     if (!b) return;
@@ -203,12 +219,14 @@ async function boot() {
     if (it.kind === 'shoe') {
       state.luck = (state.luck || 0) + 1; state.save(); complete('shoe'); audio.chime();
       it.shoe.material.emissiveIntensity = 3; setTimeout(() => { it.shoe.material.emissiveIntensity = 1; }, 500);
-      ui.bubble(new THREE.Vector3(it.x, 2.6, it.z), state.luck === 1 ? 'Good luck on finals!' : `Luck ×${state.luck}`);
+      const dark = state.time === 'night' || night.active;
+      if (dark && !night.active) { ui.bubble(new THREE.Vector3(it.x, 2.6, it.z), 'Veritas...'); game.unlockNight(); }
+      else ui.bubble(new THREE.Vector3(it.x, 2.6, it.z), state.luck === 1 ? 'Good luck on finals!' : state.luck % 3 === 0 && !state.proctor ? 'He looks different after dark.' : `Luck ×${state.luck}`);
     } else if (it.kind === 'elevator') {
       player.setMode('walk'); player.teleport(it.to[0], it.to[2], it.to[1]); audio.ding();
       if (it.roof === 'William James Hall') complete('roof');
       if (it.to[1] > 5) ui.toast('Rooftop', 'Mind the edge', 'Jump off and hold jump to open your umbrella.', 4200);
-    } else if (it.kind === 'bike') { player.setMode('bike'); audio.bikeBell(); }
+    } else if (it.kind === 'bike' && !night.active) { player.setMode('bike'); audio.bikeBell(); }
   };
   let tick = 0, placeT = 0, stepPhase = 0, slowT = 0, frames = 0;
   const tmpV = new THREE.Vector3();
@@ -230,7 +248,7 @@ async function boot() {
         for (const it of game.interactables) {
           if (Math.abs((it.y || 0) - p.y) > 2.5) continue;
           const d = Math.hypot(it.x - p.x, it.z - p.z);
-          if (d < it.r && d < bd) { if (it.kind === 'bike' && player.mode === 'bike') continue; bd = d; best = it; }
+          if (d < it.r && d < bd) { if (it.kind === 'bike' && (player.mode === 'bike' || night.active)) continue; bd = d; best = it; }
         }
         if (best) { prompt = best.label; action = () => act(best); }
       }
@@ -245,11 +263,16 @@ async function boot() {
       }
     }
     ui.prompt(prompt); ui.hint(hint);
+    if (!night.active) { if (input.take('grapple')) input.press('interact'); input.take('strike'); input.take('counter'); }
+    if (input.take('night')) game.toggleNight();
     if (input.take('interact') && action) action();
-    if (input.take('bike') && !riding && player.onGround) { player.setMode(player.mode === 'bike' ? 'walk' : 'bike'); if (player.mode === 'bike') audio.bikeBell(); }
-    if (input.take('respawn')) game.goHome();
-    if (input.take('time')) { const order = ['day', 'golden', 'night']; game.setSetting('time', order[(order.indexOf(state.time) + 1) % 3]); ui.syncSettings(); }
+    if (input.take('bike') && !riding && player.onGround && !night.active) { player.setMode(player.mode === 'bike' ? 'walk' : 'bike'); if (player.mode === 'bike') audio.bikeBell(); }
+    // do not teleport or change the hour while someone is spelling out the motto
+    const spelling = ['ver', 'veri', 'verit', 'verita'].some((w) => input.typed.endsWith(w));
+    if (input.take('respawn') && !spelling) game.goHome();
+    if (input.take('time') && !spelling && !night.active) { const order = ['day', 'golden', 'night']; game.setSetting('time', order[(order.indexOf(state.time) + 1) % 3]); ui.syncSettings(); }
 
+    night.update(dt, t);
     player.update(dt, input);
 
     // footsteps
@@ -315,6 +338,7 @@ async function boot() {
     if (input.take('map') && game.mode !== 'title') ui.open('map');
     if (input.take('list') && game.mode !== 'title') ui.open('list');
     if (input.take('photo')) document.documentElement.classList.toggle('photo');
+    if (input.typed.endsWith('veritas')) { input.typed = ''; if (!night.active) game.unlockNight(); }
 
     if (game.mode === 'play' && !ui.panel) gameplay(dt);
     else {
@@ -347,7 +371,8 @@ async function boot() {
   };
   game.update = update;
   renderer.setAnimationLoop(() => {
-    const dt = Math.min(0.05, clock.getDelta());
+    let dt = Math.min(0.05, clock.getDelta());
+    if (slow > 0) { slow -= dt; dt *= 0.22; }
     update(dt);
     renderer.render(scene, camera);
 
@@ -384,7 +409,8 @@ function createParticles(scene, env, quality) {
   scene.add(pts);
   let kind = null, fall = 1, drift = 1;
   env.listeners.push((e) => {
-    kind = e.S.particles; pts.visible = !!kind;
+    kind = e.rain ? 'rain' : e.S.particles; pts.visible = !!kind;
+    if (kind === 'rain') { mat.color.set('#9db2dc'); mat.size = 0.075; fall = 26; drift = 0.25; return; }
     if (kind === 'leaf') { mat.color.set(e.T.night ? '#7a4a22' : '#d9822b'); mat.size = 0.12; fall = 1.3; drift = 1.6; }
     if (kind === 'snow') { mat.color.set(e.T.night ? '#aab4c8' : '#ffffff'); mat.size = 0.13; fall = 1.9; drift = 0.8; }
     if (kind === 'petal') { mat.color.set(e.T.night ? '#8a6a78' : '#f6c4d4'); mat.size = 0.15; fall = 0.9; drift = 1.4; }

@@ -18,6 +18,16 @@
     <p id="place-zone">Harvard Yard</p>
     <p id="place-name"></p>
     <p id="tally"><b id="tally-n">0</b> of <span id="tally-total">0</span> places found</p>
+    <div id="crime">
+      <p class="eyebrow">Prank in progress</p>
+      <p id="crime-text"></p>
+      <p id="crime-dist"><i id="crime-arrow">▲</i><span id="crime-m"></span></p>
+    </div>
+  </div>
+  <div id="vignette"></div>
+  <div id="vitals">
+    <div id="pips" aria-label="Health"></div>
+    <p id="combo"><b id="combo-n">×2</b> combo</p>
   </div>
 
   <div id="corner">
@@ -49,11 +59,21 @@
     <li><kbd>E</kbd> interact</li>
     <li><kbd>C</kbd> hide the interface</li>
   </ul>
+  <ul id="keys-hero">
+    <li><kbd>Click</kbd> or <kbd>J</kbd> strike</li>
+    <li><kbd>Right click</kbd> or <kbd>K</kbd> counter when they flash</li>
+    <li><kbd>F</kbd> grapple to the marked ledge</li>
+    <li><kbd>Space</kbd> hold in the air to glide, <kbd>Shift</kbd> to dive</li>
+    <li><kbd>N</kbd> off duty</li>
+  </ul>
 
   <div id="touch">
     <div id="joy"><i id="joy-knob"></i></div>
     <div id="pad">
-      <button type="button" data-act="bike" aria-label="Bike">Bike</button>
+      <button type="button" data-act="grapple" class="hero-only" aria-label="Grapple">Grapple</button>
+      <button type="button" data-act="counter" class="hero-only" aria-label="Counter">Counter</button>
+      <button type="button" data-act="strike" class="hero-only big" aria-label="Strike">Hit</button>
+      <button type="button" data-act="bike" class="civ-only" aria-label="Bike">Bike</button>
       <button type="button" data-act="run" aria-label="Run">Run</button>
       <button type="button" data-act="interact" id="pad-use" aria-label="Interact">Use</button>
       <button type="button" data-act="jump" class="big" aria-label="Jump">Jump</button>
@@ -91,9 +111,12 @@
       <div class="set"><span>Sound</span><div class="seg" data-set="muted">
         <button type="button" data-val="false">On</button><button type="button" data-val="true">Off</button>
       </div></div>
+      <div class="set" id="set-watch" hidden><span>After dark</span><div class="seg" data-set="watch">
+        <button type="button" data-val="false">Off duty</button><button type="button" data-val="true">Night Proctor</button>
+      </div></div>
     </div>
 
-    <p class="inscription">Enter to grow in wisdom</p>
+    <p class="inscription" id="inscription">Enter to grow in wisdom</p>
     <footer>
       <p>Unofficial student project. Not affiliated with or endorsed by Harvard University.</p>
       <p>Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Shuttle routes from the public Harvard shuttle feed.</p>
