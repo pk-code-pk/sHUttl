@@ -1,4 +1,6 @@
 node_modules/
 dist/
 tools/osm-cache/
+# the repository root ignores data/; the generated world file here is meant to be committed
+!data/
 data/debug.svg
