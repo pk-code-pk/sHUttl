@@ -5,15 +5,19 @@ import { hash01 } from '../shared/geom.js';
 const CHUNK = 300;
 const TRUNK = new THREE.Color('#5d4635');
 
-// A limb from (x0,y0,z0) to (x1,y1,z1) as a tapered prism.
+// A limb from a to b as a tapered prism. Works for any direction, including straight up: the
+// cross-section is built from two axes perpendicular to the limb, not from how far it leans.
 function limb(gb, a, b, r0, r1, n = 5) {
-  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
-  let ux = -dz, uz = dx; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul; // horizontal perpendicular
+  let dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
   const l = Math.hypot(dx, dy, dz) || 1;
-  const vx = (dy * uz) / l, vy = (dz * ux - dx * uz) / l, vz = (-dy * ux) / l; // second perpendicular
+  dx /= l; dy /= l; dz /= l;
+  const ref = Math.abs(dy) > 0.9 ? [1, 0, 0] : [0, 1, 0];
+  let ux = dy * ref[2] - dz * ref[1], uy = dz * ref[0] - dx * ref[2], uz = dx * ref[1] - dy * ref[0];
+  const ul = Math.hypot(ux, uy, uz) || 1; ux /= ul; uy /= ul; uz /= ul;
+  const vx = dy * uz - dz * uy, vy = dz * ux - dx * uz, vz = dx * uy - dy * ux;
   for (let i = 0; i < n; i++) {
     const t0 = (i / n) * 6.283, t1 = ((i + 1) / n) * 6.283;
-    const P = (t, r, o) => [o[0] + (Math.cos(t) * ux + Math.sin(t) * vx) * r, o[1] + Math.sin(t) * vy * r, o[2] + (Math.cos(t) * uz + Math.sin(t) * vz) * r];
+    const P = (t, r, o) => [o[0] + (Math.cos(t) * ux + Math.sin(t) * vx) * r, o[1] + (Math.cos(t) * uy + Math.sin(t) * vy) * r, o[2] + (Math.cos(t) * uz + Math.sin(t) * vz) * r];
     const A = P(t0, r0, a), B = P(t1, r0, a), C = P(t1, r1, b), D = P(t0, r1, b);
     gb.tri(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]); gb.tri(A[0], A[1], A[2], C[0], C[1], C[2], D[0], D[1], D[2]);
   }
