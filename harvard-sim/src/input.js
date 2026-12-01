@@ -8,7 +8,7 @@ export function createInput(canvas) {
     press(a) { this._pressed.add(a); },
     clear() { this._pressed.clear(); this._keys.clear(); this._joy.x = this._joy.y = 0; this._btn.jump = false; },
   };
-  const ACTIONS = { Space: 'jump', KeyE: 'interact', KeyF: 'grapple', KeyQ: 'grapple', KeyJ: 'strike', KeyK: 'counter', KeyN: 'night', Enter: 'interact', KeyB: 'bike', KeyM: 'map', Escape: 'menu', KeyP: 'menu', KeyR: 'respawn', KeyT: 'time', KeyL: 'list', KeyC: 'photo' };
+  const ACTIONS = { Space: 'jump', KeyE: 'interact', KeyF: 'grapple', KeyQ: 'grapple', KeyJ: 'strike', KeyK: 'counter', KeyN: 'night', Enter: 'interact', KeyB: 'bike', KeyM: 'map', Escape: 'menu', KeyP: 'menu', KeyV: 'view', KeyY: 'tag', Digit1: 'say0', Digit2: 'say1', Digit3: 'say2', Digit4: 'say3', Digit5: 'say4', Digit6: 'say5', Digit7: 'say6', Digit8: 'say7', KeyR: 'respawn', KeyT: 'time', KeyL: 'list', KeyC: 'photo' };
   const typing = (e) => /INPUT|TEXTAREA|SELECT/.test(e.target?.tagName || '');
 
   addEventListener('keydown', (e) => {

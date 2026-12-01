@@ -28,20 +28,20 @@ const material = new THREE.MeshLambertMaterial({ vertexColors: true });
 function bodyGeo(look) {
   const gb = new GeoBuilder();
   const skin = C(look.skin), hair = C(look.hair), top = C(look.top), bottom = C(look.bottom);
-  gb.color(bottom); gb.box(0, 0.78, 0, 0.4, 0.14, 0.25);
-  gb.color(top); gb.box(0, 0.9, 0, 0.45, 0.54, 0.27);
-  gb.color(top.clone().multiplyScalar(0.82)); gb.box(0, 1.36, -0.02, 0.3, 0.1, 0.24); // hood / collar
-  gb.color(skin); gb.box(0, 1.4, 0, 0.12, 0.1, 0.12);
-  gb.blob(0, 1.64, 0, 0.19, 0.21, 0.19, 1);
-  gb.rgb(0.05, 0.05, 0.06); gb.box(-0.07, 1.64, 0.172, 0.035, 0.045, 0.02); gb.box(0.07, 1.64, 0.172, 0.035, 0.045, 0.02);
-  if (look.hat === 'beanie') { gb.color(C(look.top).offsetHSL(0.5, -0.1, 0.05)); gb.blob(0, 1.73, -0.01, 0.205, 0.17, 0.205, 1); }
+  gb.color(bottom); gb.blob(0, 0.9, 0, 0.2, 0.15, 0.145, 1);
+  gb.color(top); gb.blob(0, 1.17, 0, 0.235, 0.3, 0.15, 1); gb.blob(0, 1.33, 0, 0.27, 0.13, 0.14, 1); // chest and shoulders
+  gb.color(top.clone().multiplyScalar(0.82)); gb.blob(0, 1.42, -0.03, 0.15, 0.07, 0.13, 0); // hood / collar
+  gb.color(skin); gb.prism(0, 1.38, 0, 0.065, 1.5, 0.06, 6, 0, false);
+  gb.blob(0, 1.64, 0, 0.175, 0.205, 0.185, 1);
+  gb.rgb(0.05, 0.05, 0.06); gb.box(-0.065, 1.645, 0.168, 0.032, 0.042, 0.02); gb.box(0.065, 1.645, 0.168, 0.032, 0.042, 0.02);
+  if (look.hat === 'beanie') { gb.color(C(look.top).offsetHSL(0.5, -0.1, 0.05)); gb.blob(0, 1.73, -0.01, 0.2, 0.17, 0.205, 1); }
   else {
     gb.color(hair);
-    if (look.hairStyle === 'buzz') gb.blob(0, 1.7, -0.02, 0.195, 0.16, 0.2, 1);
-    else gb.blob(0, 1.72, -0.035, 0.205, 0.17, 0.21, 1);
-    if (look.hairStyle === 'long') gb.box(0, 1.34, -0.14, 0.34, 0.36, 0.12);
+    if (look.hairStyle === 'buzz') gb.blob(0, 1.7, -0.02, 0.185, 0.16, 0.195, 1);
+    else gb.blob(0, 1.72, -0.035, 0.195, 0.17, 0.205, 1);
+    if (look.hairStyle === 'long') gb.blob(0, 1.5, -0.13, 0.17, 0.26, 0.09, 1);
     if (look.hairStyle === 'bun') gb.blob(0, 1.86, -0.1, 0.09, 0.09, 0.09, 0);
-    if (look.hat === 'cap') { gb.color(C(look.top)); gb.blob(0, 1.76, -0.01, 0.2, 0.12, 0.2, 1); gb.box(0, 1.74, 0.2, 0.2, 0.025, 0.16); }
+    if (look.hat === 'cap') { gb.color(C(look.top)); gb.blob(0, 1.76, -0.01, 0.195, 0.12, 0.2, 1); gb.box(0, 1.74, 0.2, 0.2, 0.025, 0.16); }
   }
   if (look.mask) {
     gb.rgb(0.03, 0.03, 0.04); gb.box(0, 1.6, 0.14, 0.33, 0.085, 0.08);
@@ -68,14 +68,19 @@ function bodyGeo(look) {
 }
 function armGeo(look) {
   const gb = new GeoBuilder();
-  gb.color(C(look.top)); gb.box(0, -0.4, 0, 0.125, 0.42, 0.13);
-  gb.color(C(look.skin)); gb.box(0, -0.54, 0, 0.1, 0.14, 0.1);
+  gb.color(C(look.top)); gb.blob(0, -0.02, 0, 0.075, 0.075, 0.075, 0); gb.prism(0, -0.3, 0, 0.055, 0, 0.068, 6, 0, false); gb.prism(0, -0.5, 0.02, 0.046, -0.28, 0.055, 6, 0, false);
+  gb.color(C(look.skin)); gb.blob(0, -0.56, 0.025, 0.05, 0.065, 0.055, 0);
   return gb.geometry();
 }
-function legGeo(look) {
+function thighGeo(look) {
   const gb = new GeoBuilder();
-  gb.color(C(look.bottom)); gb.box(0, -0.72, 0, 0.16, 0.72, 0.17);
-  gb.rgb(0.9, 0.9, 0.88); gb.box(0, -0.84, 0.035, 0.17, 0.12, 0.27);
+  gb.color(C(look.bottom)); gb.prism(0, -0.42, 0, 0.078, 0, 0.098, 7, 0, false); gb.blob(0, -0.42, 0, 0.078, 0.07, 0.078, 0);
+  return gb.geometry();
+}
+function shinGeo(look) {
+  const gb = new GeoBuilder();
+  gb.color(C(look.bottom)); gb.prism(0, -0.36, 0, 0.058, 0, 0.076, 7, 0, false);
+  gb.rgb(0.9, 0.9, 0.88); gb.blob(0, -0.38, 0.045, 0.075, 0.055, 0.135, 0); gb.rgb(0.75, 0.75, 0.73); gb.box(0, -0.43, 0.045, 0.13, 0.025, 0.25);
   return gb.geometry();
 }
 
@@ -89,9 +94,13 @@ export function makeCharacter(look = DEFAULT_LOOK, shadows = true) {
   const build = (l) => {
     for (const m of Object.values(parts)) { rig.remove(m); m.geometry.dispose(); }
     parts.body = mk(bodyGeo(l), 0, 0);
-    const arm = armGeo(l), leg = legGeo(l);
-    parts.armL = mk(arm, -0.29, 1.4); parts.armR = mk(arm.clone(), 0.29, 1.4);
-    parts.legL = mk(leg, -0.11, 0.84); parts.legR = mk(leg.clone(), 0.11, 0.84);
+    const arm = armGeo(l), thigh = thighGeo(l), shin = shinGeo(l);
+    parts.armL = mk(arm, -0.29, 1.36); parts.armR = mk(arm.clone(), 0.29, 1.36);
+    parts.legL = mk(thigh, -0.1, 0.85); parts.legR = mk(thigh.clone(), 0.1, 0.85);
+    for (const side of ['L', 'R']) {   // shins hang from the knees
+      const m = new THREE.Mesh(side === 'L' ? shin : shin.clone(), material); m.position.set(0, -0.42, 0); m.castShadow = shadows;
+      parts['leg' + side].add(m); parts['shin' + side] = m;
+    }
   };
   build(look);
   const ch = { group, rig, parts, phase: Math.random() * 6, setLook: build };
@@ -103,8 +112,15 @@ export function makeCharacter(look = DEFAULT_LOOK, shadows = true) {
     if (s.pose === 'spray') { armR.rotation.x = -1.45 + Math.sin(ch.phase * 5) * 0.18; armR.rotation.z = 0.1; }
     else if (s.pose === 'windup') { armR.rotation.x = -2.9; armR.rotation.z = 0.25; armL.rotation.x = -0.9; rig.rotation.x = -0.12; }
     else if (s.pose === 'guard') { armR.rotation.x = -1.5; armL.rotation.x = -1.5; armL.rotation.z = 0.35; armR.rotation.z = -0.35; }
+    else if (s.pose === 'climb') { const k = Math.sin(ch.phase * 2.2); ch.phase += dt * 4; armL.rotation.x = -2.6 + k * 0.5; armR.rotation.x = -2.6 - k * 0.5; legL.rotation.x = -0.5 - k * 0.5; legR.rotation.x = -0.5 + k * 0.5; rig.rotation.x = -0.12; }
     else if (s.pose === 'reel') { armR.rotation.x = 0.9; armL.rotation.x = 0.9; rig.rotation.x = -0.35; }
     if (s.air && s.glide && s.hero) { armL.rotation.x = armR.rotation.x = 0.15; armL.rotation.z = -1.35; armR.rotation.z = 1.35; rig.rotation.x = 0.75; legL.rotation.x = legR.rotation.x = 0.2; }
+    // knees: bend when the thigh is behind the body, when airborne, seated or riding
+    for (const side of ['L', 'R']) {
+      const th = parts['leg' + side].rotation.x, shin = parts['shin' + side];
+      let want = s.bike ? 1.5 + th * 0.4 : s.sit ? 1.45 : s.pose === 'climb' ? 0.9 : s.air ? 0.7 : Math.max(0, th) * 1.25 + (s.speed > 0.25 ? 0.18 : 0.02);
+      shin.rotation.x += (want - shin.rotation.x) * Math.min(1, dt * 16);
+    }
     if (s.attack) {
       const k = Math.sin(Math.min(1, s.attack.t) * Math.PI);
       if (s.attack.kind === 'kick') { legR.rotation.x = -1.55 * k; rig.rotation.x = -0.25 * k; armL.rotation.x = -0.8 * k; }

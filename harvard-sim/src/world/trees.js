@@ -128,12 +128,12 @@ export function buildTrees(world, env, collider, quality) {
   // fallen leaves under the deciduous trees (autumn only)
   let litter = null;
   if (quality !== 'low') {
-    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const cv = document.createElement('canvas'); cv.width = cv.height = 256;
     const g = cv.getContext('2d');
-    for (let i = 0; i < 260; i++) {
-      const a = hash01(i * 3) * 6.283, r = Math.sqrt(hash01(i * 3 + 1)) * 60;
+    for (let i = 0; i < 520; i++) {
+      const a = hash01(i * 3) * 6.283, r = Math.sqrt(hash01(i * 3 + 1)) * 122;
       g.fillStyle = `rgba(255,255,255,${0.75 + hash01(i * 7) * 0.25})`;
-      g.beginPath(); g.ellipse(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 1.0 + hash01(i * 5) * 0.9, 0.7 + hash01(i * 9) * 0.5, hash01(i) * 3, 0, 7); g.fill();
+      g.beginPath(); g.ellipse(128 + Math.cos(a) * r, 128 + Math.sin(a) * r, 1.0 + hash01(i * 5) * 0.9, 0.7 + hash01(i * 9) * 0.5, hash01(i) * 3, 0, 7); g.fill();
     }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const plane = new THREE.PlaneGeometry(1, 1); plane.rotateX(-Math.PI / 2);
@@ -149,7 +149,10 @@ export function buildTrees(world, env, collider, quality) {
     group.add(litter);
   }
   const col = new THREE.Color();
+  let lastSeason = null;
   const recolor = (e) => {
+    if (e.season === lastSeason) return; // only the season changes foliage, not the hour
+    lastSeason = e.season;
     const S = e.S, pal = S.leaves.map((c) => new THREE.Color(c)), con = new THREE.Color(S.conifer);
     for (const mesh of meshes) {
       const { list, conifer } = mesh.userData;

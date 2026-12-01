@@ -17,9 +17,10 @@
   <div id="place">
     <p id="place-zone">Harvard Yard</p>
     <p id="place-name"></p>
+    <p id="clock"></p>
     <p id="tally"><b id="tally-n">0</b> of <span id="tally-total">0</span> places found</p>
     <div id="crime">
-      <p class="eyebrow">Prank in progress</p>
+      <p class="eyebrow" id="crime-title">Prank in progress</p>
       <p id="crime-text"></p>
       <p id="crime-dist"><i id="crime-arrow">▲</i><span id="crime-m"></span></p>
     </div>
@@ -55,7 +56,10 @@
     <li><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk</li>
     <li><kbd>Shift</kbd> run</li>
     <li><kbd>Space</kbd> jump, hold in the air to glide</li>
+    <li><kbd>Space</kbd> again in the air to double jump, hold against a wall to climb</li>
+    <li><kbd>F</kbd> grapple</li>
     <li><kbd>B</kbd> bike</li>
+    <li><kbd>V</kbd> first person</li>
     <li><kbd>E</kbd> interact</li>
     <li><kbd>C</kbd> hide the interface</li>
   </ul>
@@ -103,13 +107,16 @@
         <button type="button" data-val="autumn">Autumn</button><button type="button" data-val="winter">Winter</button><button type="button" data-val="spring">Spring</button><button type="button" data-val="summer">Summer</button>
       </div></div>
       <div class="set"><span>Time</span><div class="seg" data-set="time">
-        <button type="button" data-val="day">Midday</button><button type="button" data-val="golden">Golden hour</button><button type="button" data-val="night">Night</button>
+        <button type="button" data-val="live">Live</button><button type="button" data-val="day">Midday</button><button type="button" data-val="golden">Golden hour</button><button type="button" data-val="night">Night</button>
       </div></div>
       <div class="set"><span>Detail</span><div class="seg" data-set="quality">
         <button type="button" data-val="low">Low</button><button type="button" data-val="medium">Medium</button><button type="button" data-val="high">High</button>
       </div></div>
       <div class="set"><span>Sound</span><div class="seg" data-set="muted">
         <button type="button" data-val="false">On</button><button type="button" data-val="true">Off</button>
+      </div></div>
+      <div class="set"><span>Moves</span><div class="seg" data-set="fun">
+        <button type="button" data-val="false">Classic</button><button type="button" data-val="true">Fun: grapple</button>
       </div></div>
       <div class="set" id="set-watch" hidden><span>After dark</span><div class="seg" data-set="watch">
         <button type="button" data-val="false">Off duty</button><button type="button" data-val="true">Night Proctor</button>
@@ -137,6 +144,7 @@
     <header><h2>Bucket list</h2><button type="button" class="close" data-close aria-label="Close">Close</button></header>
     <div class="cols">
       <section><h3>Before you graduate</h3><ul id="quest-list"></ul></section>
+      <section><h3>Timed runs</h3><ul id="run-list"></ul></section>
       <section><h3>Places <span id="places-count"></span></h3><ul id="place-list"></ul>
         <button type="button" id="btn-reset" class="ghost">Start over</button></section>
     </div>

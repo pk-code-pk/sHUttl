@@ -19,6 +19,7 @@ export function createPlayer(game, look) {
 
   const p = {
     hero: false, grapple: null, dash: null, attackT: 0, attackKind: 'right', diving: false, pose: null,
+    climbing: false, airJumps: 0, climbTime: 0, first: false, touching: false,
     ch, pos: new THREE.Vector3(-28, 0, -6), vel: new THREE.Vector3(), vy: 0, heading: Math.PI / 2,
     onGround: true, mode: 'walk', gliding: false, speed: 0, frozen: false, hidden: false, focus: null,
     lastSafe: new THREE.Vector3(-28, 0, -6), airTime: 0, glideTime: 0, topSpeed: 0,
@@ -69,7 +70,7 @@ export function createPlayer(game, look) {
     const cam = p.cam;
     // --- camera input
     if (input.look.dx || input.look.dy) {
-      cam.yaw -= input.look.dx; cam.pitch = Math.max(-0.35, Math.min(1.45, cam.pitch + input.look.dy));
+      cam.yaw -= input.look.dx; cam.pitch = Math.max(p.first ? -1.3 : -0.35, Math.min(1.45, cam.pitch + input.look.dy));
       input.look.dx = input.look.dy = 0; cam.idle = 0;
     } else cam.idle += dt;
     if (input.turn) { cam.yaw -= input.turn * dt * 2.2; }
@@ -122,18 +123,22 @@ export function createPlayer(game, look) {
       if (p.mode === 'bike') p.topSpeed = Math.max(p.topSpeed, p.speed);
 
       // --- jump / glide
-      if (input.take('jump') && p.onGround) { p.vy = p.mode === 'bike' ? JUMP * 0.75 : p.hero ? JUMP_H : JUMP; p.onGround = false; game.audio?.jump(); }
+      if (input.take('jump')) {
+        if (p.onGround) { p.vy = p.mode === 'bike' ? JUMP * 0.75 : p.hero ? JUMP_H : JUMP; p.onGround = false; p.airJumps = 0; game.audio?.jump(); }
+        else if (p.airJumps < 1 && p.mode === 'walk' && !p.climbing) { p.airJumps++; p.vy = (p.hero ? JUMP_H : JUMP) * 1.15; game.audio?.jump(); } // double jump
+      }
       const floorBelow = Math.max(collider.floorAt(p.pos.x, p.pos.z, p.pos.y), world.isWater(p.pos.x, p.pos.z) ? -0.55 : 0);
-      p.gliding = airborne && input.jumpHeld && p.vy < (p.hero ? 2.5 : -1.5) && p.pos.y - floorBelow > (p.hero ? 1.5 : 2.5) && p.mode === 'walk';
+      p.gliding = airborne && !p.climbing && input.jumpHeld && p.vy < (p.hero ? 2.5 : -1.5) && p.pos.y - floorBelow > (p.hero ? 1.5 : 2.5) && p.mode === 'walk';
       umbrella.visible = p.gliding && !p.hero;
 
       // --- horizontal move in small sub-steps so thin walls cannot be tunnelled
       const dist = p.speed * dt;
       const steps = Math.min(10, Math.max(1, Math.ceil(dist / 0.22)));
+      p.touching = false;
       for (let s = 0; s < steps; s++) {
         const ox = p.pos.x, oz = p.pos.z;
         tmp2.x = ox + (p.vel.x * dt) / steps; tmp2.z = oz + (p.vel.z * dt) / steps;
-        collider.resolve(tmp2, RADIUS, p.pos.y);
+        if (collider.resolve(tmp2, RADIUS, p.pos.y)) p.touching = true;
         if (p.pos.y < 0.4 && world.isWater(tmp2.x, tmp2.z) && !world.isWater(ox, oz)) {
           // slide along the bank instead of walking into the river
           if (!world.isWater(tmp2.x, oz)) tmp2.z = oz; else if (!world.isWater(ox, tmp2.z)) tmp2.x = ox; else { tmp2.x = ox; tmp2.z = oz; }
@@ -148,8 +153,11 @@ export function createPlayer(game, look) {
 
       // --- vertical
       const floor = collider.floorAt(p.pos.x, p.pos.z, p.pos.y);
+      // climb: hold jump while pushing into a wall and you go up it, then over the top
+      p.climbing = p.touching && input.jumpHeld && ml > 0.2 && p.mode === 'walk' && !p.dash;
+      if (p.climbing) { p.onGround = false; p.vy = p.hero ? 8.5 : 5.6; p.climbTime += dt; p.airJumps = 0; }
       if (!p.onGround) {
-        p.vy -= GRAVITY * dt;
+        if (!p.climbing) p.vy -= GRAVITY * dt;
         if (p.gliding) {
           p.glideTime += dt;
           if (!p.hero) p.vy = Math.max(p.vy, -2.4);
@@ -163,7 +171,7 @@ export function createPlayer(game, look) {
             if (p.pos.y < -0.5) { game.splash?.(p.pos.x, p.pos.z); p.teleport(p.lastSafe.x, p.lastSafe.z, 0); }
           } else {
             if (p.airTime > 0.5) game.audio?.land();
-            p.pos.y = floor; p.vy = 0; p.onGround = true; p.airTime = 0;
+            p.pos.y = floor; p.vy = 0; p.onGround = true; p.airTime = 0; p.airJumps = 0;
           }
         }
       } else if (p.pos.y > floor + 0.08) { p.onGround = false; p.vy = 0; }
@@ -175,12 +183,12 @@ export function createPlayer(game, look) {
     } else { p.speed = 0; p.vel.set(0, 0, 0); umbrella.visible = false; }
 
     // --- character
-    ch.group.visible = !p.hidden;
+    ch.group.visible = !p.hidden && !(p.first && !p.focus);
     ch.group.position.set(p.pos.x, p.pos.y + 0.1, p.pos.z);
     ch.group.rotation.y = p.heading;
     if (p.attackT > 0) p.attackT -= dt;
     ch.animate(dt, {
-      speed: p.speed, air: !p.onGround, glide: p.gliding, bike: p.mode === 'bike', hero: p.hero, pose: p.pose,
+      speed: p.speed, air: !p.onGround, glide: p.gliding, bike: p.mode === 'bike', hero: p.hero, pose: p.climbing ? 'climb' : p.pose,
       attack: p.attackT > 0 ? { t: 1 - p.attackT / 0.28, kind: p.attackKind } : null,
     });
     if (p.hero) cape.update(dt, { speed: p.speed, air: !p.onGround, glide: p.gliding });
@@ -205,6 +213,13 @@ export function createPlayer(game, look) {
     }
     const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
     camDir.set(Math.sin(cam.yaw) * cp, sp, Math.cos(cam.yaw) * cp);
+    if (p.first && !focus) {
+      // eyes: same look direction as the orbit camera, from the head
+      camera.position.set(f.x, f.y + 1.68, f.z);
+      camera.lookAt(f.x - camDir.x, f.y + 1.68 - camDir.y, f.z - camDir.z);
+      if (camera.fov !== 68) { camera.fov = 68; camera.updateProjectionMatrix(); }
+      return;
+    }
     let dist = cam.dist + (p.mode === 'bike' ? 1.2 : 0) + (focus ? 7 : 0);
     const hl = Math.hypot(camDir.x, camDir.z);
     if (hl > 0.05) {

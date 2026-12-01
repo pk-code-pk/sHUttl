@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { LOOK_OPTIONS, randomLook } from './character.js';
 import { QUESTS } from './state.js';
+import { RUNS, fmtTime } from './runs.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -80,8 +81,18 @@ export function createUI(game, ui = {}) {
     if (edgeT > 0) { edgeT -= dt; ui.hint('That is the edge of the map. Campus is the other way.'); }
   };
 
+  // ---------- live clock and weather line
+  const clockEl = $('clock');
+  ui.clock = () => {
+    const live = state.time === 'live' && !document.documentElement.classList.contains('hero');
+    clockEl.hidden = !live;
+    if (!live) return;
+    const w = game.env.weather;
+    clockEl.textContent = [game.env.clock().label, w.label, w.temp === null ? '' : `${w.temp}°F`].filter(Boolean).join(' · ');
+  };
+
   // ---------- Night Proctor read-outs
-  const hero = { pips: $('pips'), combo: $('combo'), comboN: $('combo-n'), crime: $('crime-text'), dist: $('crime-m'), arrow: $('crime-arrow'), vignette: $('vignette'), row: $('set-watch') };
+  const hero = { title: $('crime-title'), pips: $('pips'), combo: $('combo'), comboN: $('combo-n'), crime: $('crime-text'), dist: $('crime-m'), arrow: $('crime-arrow'), vignette: $('vignette'), row: $('set-watch') };
   let hHealth = -1, hCombo = -1, hCrime = '', hDist = '';
   ui.hero = (d) => {
     if (d.health !== hHealth) {
@@ -93,11 +104,20 @@ export function createUI(game, ui = {}) {
       if (d.combo >= 2) { hero.comboN.textContent = `×${d.combo}`; hero.combo.classList.remove('pop'); void hero.combo.offsetWidth; hero.combo.classList.add('pop'); }
       hCombo = d.combo;
     }
+    hero.title.textContent = 'Prank in progress';
     if (d.crime !== hCrime) { hCrime = d.crime; hero.crime.textContent = d.crime; }
     const dist = d.dist < 0 ? '' : d.dist < 15 ? 'Right here' : `${Math.round(d.dist / 5) * 5} m`;
     if (dist !== hDist) { hDist = dist; hero.dist.textContent = dist; }
     hero.arrow.style.visibility = d.dist < 15 ? 'hidden' : 'visible';
     hero.arrow.style.transform = `rotate(${d.bearing}rad)`;
+  };
+  // the same tracker, driven by a timed run
+  ui.track = (d) => {
+    hero.title.textContent = d.title;
+    if (d.text !== hCrime) { hCrime = d.text; hero.crime.textContent = d.text; }
+    const dist = `${d.extra}${d.text ? ` · ${Math.round(d.dist / 5) * 5} m` : ''}`;
+    if (dist !== hDist) { hDist = dist; hero.dist.textContent = dist; }
+    hero.arrow.style.visibility = 'visible'; hero.arrow.style.transform = `rotate(${d.bearing}rad)`;
   };
   let flashT = null;
   ui.flash = () => { hero.vignette.classList.add('hit'); clearTimeout(flashT); flashT = setTimeout(() => hero.vignette.classList.remove('hit'), 180); };
@@ -174,6 +194,15 @@ export function createUI(game, ui = {}) {
       if (prog) { const n = document.createElement('span'); n.className = 'n'; n.textContent = prog; li.appendChild(n); }
       ql.appendChild(li);
     }
+    const rl = $('run-list'); rl.textContent = '';
+    for (const r of RUNS) {
+      const li = document.createElement('li');
+      const b = document.createElement('b'); b.textContent = r.name; li.appendChild(b);
+      const go = document.createElement('button'); go.type = 'button'; go.textContent = 'Start'; go.addEventListener('click', () => { ui.close(); if (game.mode !== 'play') game.play(); game.runs.start(r.id); }); li.appendChild(go);
+      const sm = document.createElement('small'); sm.textContent = r.blurb; li.appendChild(sm);
+      const best = document.createElement('span'); best.className = 'best'; best.textContent = state.best[r.id] ? `Best ${fmtTime(state.best[r.id])} · gold under ${fmtTime(r.gold)}` : `No time yet · gold under ${fmtTime(r.gold)}`; li.appendChild(best);
+      rl.appendChild(li);
+    }
     const pl = $('place-list'); pl.textContent = '';
     for (const l of game.world.landmarks) {
       const li = document.createElement('li'), found = game.found.has(l.id);
@@ -203,7 +232,7 @@ export function createUI(game, ui = {}) {
         if (o.startsWith('#')) { b.style.background = o; b.setAttribute('aria-label', `${LABELS[key]} ${o}`); }
         else { b.className = 'word'; b.textContent = o; }
         b.setAttribute('aria-pressed', String(state.look[key] === o));
-        b.addEventListener('click', () => { state.look[key] = o; state.save(); game.player.setLook(state.look); renderLook(); });
+        b.addEventListener('click', () => { state.look[key] = o; state.save(); game.player.setLook(state.look); game.net.sendLook(); renderLook(); });
         sw.appendChild(b);
       }
       row.appendChild(sw); rows.appendChild(row);

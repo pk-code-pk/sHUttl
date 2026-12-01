@@ -1,0 +1,8 @@
+{
+  "name": "harvard-sim-server",
+  "private": true,
+  "type": "module",
+  "description": "Presence relay for Harvard Simulator: who is on campus, quick chat, tag.",
+  "scripts": { "start": "node server.mjs" },
+  "dependencies": { "ws": "^8.18.0" }
+}

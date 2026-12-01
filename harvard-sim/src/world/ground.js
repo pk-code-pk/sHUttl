@@ -14,8 +14,29 @@ const FIXED = {
   court: '#3c7b6c', hardcourt: '#7f8388', brickplaza: '#9a6452',
 };
 
+// Adds world-space variation to a ground material: `amount` of soft mottling, `blades` of fine
+// streaking for lawns. Purely procedural, so it costs no textures.
+export function grain(mat, amount = 0.16, blades = 0) {
+  mat.onBeforeCompile = (sh) => {
+    sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying vec2 vGp;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvGp = position.xz;');
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+      varying vec2 vGp;
+      float gh(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+      float gn(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(gh(i), gh(i + vec2(1, 0)), f.x), mix(gh(i + vec2(0, 1)), gh(i + vec2(1, 1)), f.x), f.y); }`)
+      .replace('#include <color_fragment>', `#include <color_fragment>
+      {
+        float n = gn(vGp * 0.11) * 0.5 + gn(vGp * 0.47) * 0.32 + gn(vGp * 2.1) * 0.18;
+        float fade = 1.0 - smoothstep(0.25, 1.4, fwidth(vGp.x) + fwidth(vGp.y));
+        float b = (gn(vGp * vec2(7.0, 23.0)) - 0.5) * fade;
+        diffuseColor.rgb *= 1.0 + (n - 0.5) * ${amount.toFixed(3)} * 2.0 + b * ${blades.toFixed(3)};
+      }`);
+  };
+  mat.customProgramCacheKey = () => `grain-${amount}-${blades}`;
+  return mat;
+}
+
 function flatMat(color, level, extra = {}) {
-  return new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: -level * 40, polygonOffsetUnits: -level * 80, ...extra });
+  return grain(new THREE.MeshLambertMaterial({ color, polygonOffset: true, polygonOffsetFactor: -level * 40, polygonOffsetUnits: -level * 80, ...extra }), 0.1);
 }
 
 export function buildGround(world, env, collider) {
@@ -36,7 +57,7 @@ export function buildGround(world, env, collider) {
     const outer = [[x0 - pad, z0 - pad], [x1 + pad, z0 - pad], [x1 + pad, z1 + pad], [x0 - pad, z1 + pad]];
     const gb = new GeoBuilder();
     gb.flat(outer, world.water.filter((w) => !w.pool).map((w) => w.ring), 0);
-    const mat = new THREE.MeshLambertMaterial({ color: env.S.ground });
+    const mat = grain(new THREE.MeshLambertMaterial({ color: env.S.ground }), 0.2, 0.22);
     env.seasonal.ground = mat;
     add(gb, mat, 'base');
   }
@@ -64,7 +85,7 @@ export function buildGround(world, env, collider) {
     for (const [key, gb] of byMat) {
       const seasonal = ['grass', 'park', 'garden', 'wood', 'pitch', 'flowerbed'].includes(key);
       const mat = flatMat(seasonal ? env.S[key] : FIXED[key] || '#999', key === 'brickplaza' ? 0.066 : LEVEL[key] ?? 0.05);
-      if (seasonal) env.seasonal[key] = mat;
+      if (seasonal) { env.seasonal[key] = mat; grain(mat, key === 'pitch' ? 0.08 : 0.2, key === 'pitch' ? 0.1 : 0.24); }
       add(gb, mat, `area-${key}`);
     }
     add(lines, flatMat(FIXED.stripe, 0.08), 'pitch-lines');

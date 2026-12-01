@@ -112,22 +112,68 @@ export function createEnv(scene, renderer) {
   env.sky = sky;
   env.sunDir = new THREE.Vector3();
 
+  // ---- live mode: the real hour in Cambridge sets the sun, and the weather shapes the sky
+  const DAYLIGHT = { autumn: [6.6, 17.2, 36], winter: [7.1, 16.4, 25], spring: [5.9, 19.2, 55], summer: [5.2, 20.3, 68] }; // sunrise, sunset, noon elevation
+  const mixT = (A, B, k) => {
+    const out = {};
+    for (const key of Object.keys(A)) {
+      const a = A[key], b = B[key] ?? a;
+      if (typeof a === 'number') out[key] = a + (b - a) * k;
+      else if (typeof a === 'string' && a[0] === '#') out[key] = '#' + new THREE.Color(a).lerp(new THREE.Color(b), k).getHexString();
+      else out[key] = k < 0.5 ? a : b;
+    }
+    return out;
+  };
+  env.clock = () => {
+    try {
+      const parts = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: 'numeric', hour12: false }).formatToParts(new Date());
+      const h = +parts.find((x) => x.type === 'hour').value % 24, m = +parts.find((x) => x.type === 'minute').value;
+      return { h: h + m / 60, label: `${((h + 11) % 12) + 1}:${String(m).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}` };
+    } catch { const d = new Date(); return { h: d.getHours() + d.getMinutes() / 60, label: '' }; }
+  };
+  env.weather = { kind: 'partly', label: 'Partly cloudy', temp: null };
+  const liveT = () => {
+    const [rise, set, maxEl] = DAYLIGHT[env.season], h = env.hour ?? env.clock().h;
+    const t = (h - rise) / (set - rise);
+    let el, az = 180;
+    if (t > 0 && t < 1) { el = Math.sin(Math.PI * t) * maxEl; az = 90 + 180 * t; }
+    else el = -Math.min(h < rise ? rise - h : h - set, h < rise ? h + 24 - set : rise + 24 - h) * 15;
+    let T = el <= -6 ? { ...TIMES.night } : el <= 2 ? mixT(TIMES.night, TIMES.golden, (el + 6) / 8) : el <= 14 ? mixT(TIMES.golden, TIMES.day, (el - 2) / 12) : { ...TIMES.day };
+    if (el > -2) {
+      const e = Math.max(4, el) * Math.PI / 180, a = az * Math.PI / 180;
+      T.sun = [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)];
+    } else T.sun = TIMES.night.sun;
+    // weather
+    const w = env.weather.kind, dark = T.night > 0.5;
+    if (w === 'clear') T.cloud = 0.66;
+    else if (w === 'overcast' || w === 'rain' || w === 'snow' || w === 'fog') {
+      T.cloud = 0.3; T.sunI *= 0.5; T.glow *= 0.4;
+      T.skyTop = mixT({ c: T.skyTop }, { c: dark ? '#0b0e16' : '#8793a3' }, 0.7).c; T.skyHorizon = mixT({ c: T.skyHorizon }, { c: dark ? '#1a1f2c' : '#c3c9d0' }, 0.7).c;
+      T.fog = mixT({ c: T.fog }, { c: dark ? '#141925' : '#c0c6cd' }, 0.7).c; T.cloudLit = dark ? '#2f3646' : '#d9dde2'; T.cloudDark = dark ? '#12161f' : '#8f98a4';
+      T.fogFar *= w === 'fog' ? 0.22 : w === 'overcast' ? 0.8 : 0.55; T.fogNear *= w === 'fog' ? 0.12 : 0.6;
+    }
+    return T;
+  };
+  env.rainOn = () => env.rain || (env.time === 'live' && env.weather.kind === 'rain');
+  env.snowOn = () => env.time === 'live' && env.weather.kind === 'snow';
+
   env.apply = (season, time) => {
     if (season) { env.season = season; env.S = SEASONS[season]; }
-    if (time) { env.time = time; env.T = TIMES[time]; }
+    if (time) env.time = time;
+    env.T = env.time === 'live' ? liveT() : TIMES[env.time];
     const S = env.S, T = env.T;
     env.uniforms.uNight.value = T.night;
     env.uniforms.uSnow.value = S.snow;
     env.sunDir.set(T.sun[0], T.sun[1], T.sun[2]).normalize();
     sun.color.set(T.sunColor); sun.intensity = T.sunI * (S.snow ? 0.92 : 1);
-    hemi.color.set(T.hemiSky); hemi.groundColor.set(T.hemiGround); hemi.intensity = T.hemiI * (S.snow && !T.night ? 1.12 : 1);
-    if (S.snow) hemi.groundColor.lerp(new THREE.Color('#aab4c4'), T.night ? 0.25 : 0.6);
+    hemi.color.set(T.hemiSky); hemi.groundColor.set(T.hemiGround); hemi.intensity = T.hemiI * (S.snow && T.night < 0.5 ? 1.12 : 1);
+    if (S.snow) hemi.groundColor.lerp(new THREE.Color('#aab4c4'), T.night > 0.5 ? 0.25 : 0.6);
     skyU.uTop.value.set(T.skyTop); skyU.uHorizon.value.set(T.skyHorizon);
-    if (S.snow && !T.night) { skyU.uTop.value.lerp(new THREE.Color('#8fa6c2'), 0.45); skyU.uHorizon.value.lerp(new THREE.Color('#e8eef4'), 0.5); }
+    if (S.snow && T.night < 0.5) { skyU.uTop.value.lerp(new THREE.Color('#8fa6c2'), 0.45); skyU.uHorizon.value.lerp(new THREE.Color('#e8eef4'), 0.5); }
     skyU.uSunDir.value.copy(env.sunDir); skyU.uSunColor.value.set(T.sunColor); skyU.uGlow.value = T.glow; skyU.uDisk.value = T.disk || 0.9993;
     skyU.uCloud.value = (T.cloud ?? 0.52) - (S.snow ? 0.1 : 0); skyU.uCloudLit.value.set(T.cloudLit || '#ffffff'); skyU.uCloudDark.value.set(T.cloudDark || '#a3b3ca');
     scene.fog.color.set(T.fog);
-    if (S.snow && !T.night) scene.fog.color.lerp(new THREE.Color('#e3e9f0'), 0.5);
+    if (S.snow && T.night < 0.5) scene.fog.color.lerp(new THREE.Color('#e3e9f0'), 0.5);
     skyU.uFog.value.copy(scene.fog.color);
     scene.fog.near = T.fogNear; scene.fog.far = T.fogFar * (env.fogScale || 1);
     renderer.toneMappingExposure = T.exposure;

@@ -31,6 +31,27 @@ ball, hoisting a banner on Memorial Hall) and blue beams mark where.
 
 Once found, `N` or the "After dark" menu row switches it on and off. The code is in `src/night.js`.
 
+### Everyday moves
+
+Double jump, hold jump against any wall to climb it, `F` to grapple to a ledge (Moves: Fun),
+`V` for first person. Time is "Live" by default: the sun follows the real hour in Cambridge and
+the sky follows the real weather when the page can reach open-meteo.com. The List panel has
+timed runs (Late for class, Gate crawl, River loop, House crawl) with personal bests.
+
+### Other people on campus
+
+`server/` is a small presence relay (Node, one dependency). With it running, players see each
+other with name tags, can say one of eight preset phrases (keys 1 to 8; there is no free text,
+so nothing to moderate) and play tag (`Y` to become "it"). Nothing is stored.
+
+```
+cd server && npm install && npm start        # listens on $PORT, default 8787
+```
+
+Host it anywhere that runs Node and allows WebSockets, then put its `wss://` address in
+`src/config.js` and rebuild. For a quick try: `http://localhost:5173/?server=ws://localhost:8787`.
+Without a server the game is simply single-player.
+
 ## Run it
 
 ```

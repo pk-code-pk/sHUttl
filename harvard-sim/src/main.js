@@ -16,6 +16,8 @@ import { renderBaseMap, createMinimap, createBigMap } from './map.js';
 import { createAudio } from './audio.js';
 import { createNight } from './night.js';
 import { createTraffic } from './traffic.js';
+import { createRuns } from './runs.js';
+import { createNet } from './net.js';
 import { loadState, QUESTS } from './state.js';
 import { project } from './shared/geom.js';
 
@@ -103,6 +105,9 @@ async function boot() {
   game.bigmap = createBigMap(game, base, pp);
   const particles = createParticles(scene, env, Q);
   const night = (game.night = createNight(game));
+  const runs = (game.runs = createRuns(game));
+  const labels = createLabels(game);
+  const net = (game.net = createNet(game));
 
   // street names for the place read-out
   const roadCells = new Map();
@@ -145,9 +150,10 @@ async function boot() {
     else if (game.mode === 'play') { input.enabled = true; input.clear(); }
   };
   game.setSetting = (key, val) => {
-    if (key === 'season' || key === 'time') { state[key] = val; env.apply(state.season, night.active ? 'watch' : state.time); audio.night = night.active || state.time === 'night'; audio.season = state.season; }
+    if (key === 'season' || key === 'time') { state[key] = val; env.apply(state.season, night.active ? 'watch' : state.time); audio.night = night.active || env.T.night > 0.5; audio.season = state.season; ui.clock(); }
     else if (key === 'watch') { state.watch = val === 'true' || val === true; if (state.watch) night.enter(); else night.exit(); }
     else if (key === 'quality') { state.quality = val; applyQuality(); env.apply(); if (val !== Q) ui.toast('Detail', `Set to ${val}`, 'Tree and crowd density change the next time you load the page.', 4200); }
+    else if (key === 'fun') { state.fun = val === 'true' || val === true; }
     else if (key === 'muted') { state.muted = val === 'true' || val === true; audio.setMuted(state.muted); }
     state.save();
   };
@@ -170,6 +176,7 @@ async function boot() {
   };
   game.resetProgress = () => { state.reset(); game.found.clear(); beacons.reset(); ui.setTally(0, world.landmarks.length); };
   game.travel = (x, z, name) => {
+    if (runs.active && runs.t > 0) runs.cancel('No fast travel during a run.');
     leaveBus(false);
     const n = life.nearestNode ? life.nearestNode(x, z) : null;
     player.setMode('walk');
@@ -266,7 +273,13 @@ async function boot() {
       }
     }
     ui.prompt(prompt); ui.hint(hint);
-    if (!night.active) { if (input.take('grapple')) input.press('interact'); input.take('strike'); input.take('counter'); }
+    if (!night.active) {
+      if (state.fun && !riding) night.grappleTick(player.mode === 'walk'); else { night.grappleTick(false); if (input.take('grapple')) input.press('interact'); }
+      input.take('strike'); input.take('counter');
+    }
+    for (let i = 0; i < 8; i++) if (input.take(`say${i}`)) net.say(i);
+    if (input.take('tag')) net.startTag();
+    if (input.take('view')) { player.first = !player.first; player.cam.curDist = undefined; }
     if (input.take('night')) game.toggleNight();
     if (input.take('interact') && action) action();
     if (input.take('bike') && !riding && player.onGround && !night.active) { player.setMode(player.mode === 'bike' ? 'walk' : 'bike'); if (player.mode === 'bike') audio.bikeBell(); }
@@ -276,7 +289,9 @@ async function boot() {
     if (input.take('time') && !spelling && !night.active) { const order = ['day', 'golden', 'night']; game.setSetting('time', order[(order.indexOf(state.time) + 1) % 3]); ui.syncSettings(); }
 
     night.update(dt, t);
+    runs.update(dt, t);
     player.update(dt, input);
+    if (!state.quests.climb && player.climbTime > 1.5 && player.onGround && player.pos.y > 6) complete('climb');
 
     // footsteps
     if (!riding && player.onGround && player.mode === 'walk' && player.speed > 0.6) {
@@ -330,8 +345,21 @@ async function boot() {
 
   // ---------------------------------------------------------------- start
   env.apply(state.season, state.time);
-  audio.night = state.time === 'night'; audio.season = state.season;
+  audio.night = env.T.night > 0.5; audio.season = state.season;
+  // real weather for Cambridge when the page is allowed to ask for it; otherwise a fair-weather sky
+  {
+    const WMO = [[0, 'clear', 'Clear'], [2, 'partly', 'Partly cloudy'], [3, 'overcast', 'Overcast'], [48, 'fog', 'Fog'], [67, 'rain', 'Rain'], [77, 'snow', 'Snow'], [82, 'rain', 'Showers'], [86, 'snow', 'Snow showers'], [99, 'rain', 'Thunderstorm']];
+    const ctl = new AbortController(); setTimeout(() => ctl.abort(), 5000);
+    fetch('https://api.open-meteo.com/v1/forecast?latitude=42.374&longitude=-71.117&current=temperature_2m,weather_code&temperature_unit=fahrenheit', { signal: ctl.signal })
+      .then((r) => r.json()).then((d) => {
+        const code = d.current.weather_code, row = WMO.find((w) => code <= w[0]) || WMO[1];
+        env.weather = { kind: row[1], label: row[2], temp: Math.round(d.current.temperature_2m) };
+        if (!night.active) env.apply(); ui.clock();
+      }).catch(() => {});
+  }
+  let liveT0 = 0;
   ui.attach();
+  ui.clock();
   game.goHome();
   ui.setTally(game.found.size, world.landmarks.length);
   ui.loaded();
@@ -374,12 +402,16 @@ async function boot() {
     shuttles.update(dt, shuttles.riding ? null : player.pos);
     life.update(dt, player.pos, t);
     traffic.update(dt, player.pos);
+    net.update(dt);
     beacons.update(t);
     particles.update(dt, camera.position);
     env.follow(game.freeCam ? tmpV.set(game.freeCam[3], 0, game.freeCam[5]) : game.mode === 'title' ? tmpV.set(camera.position.x - 60, 0, camera.position.z - 40) : player.pos, camera);
     audio.update(dt, game.mode === 'play' ? player.speed : 0);
     ui.update(dt);
     if (frames % 15 === 0) trees.cull(camera.position);
+    if (frames % 20 === 0) labels.update(game.mode === 'play' ? player.pos : null);
+    // keep the sun moving with the real clock
+    if (state.time === 'live' && !night.active && t - liveT0 > 30) { liveT0 = t; env.apply(); audio.night = env.T.night > 0.5; ui.clock(); }
     if (game.mode === 'play' && frames % 2 === 0) minimap.draw();
     if (game.bigmap.isOpen && frames % 12 === 0) game.bigmap.draw();
   };
@@ -411,6 +443,52 @@ function createUIEarly(game) {
   return early;
 }
 
+// Engraved name plates that appear on Harvard buildings as you walk up to them.
+function createLabels(game) {
+  const { world, scene, collider } = game;
+  const named = world.buildings.filter((b) => b.name && b.hv && !b.tier && b.area > 150);
+  const cache = new Map(), pool = [];
+  const texFor = (name) => {
+    if (cache.has(name)) return cache.get(name);
+    const cv = document.createElement('canvas'); cv.width = 1024; cv.height = 128;
+    const g = cv.getContext('2d');
+    g.font = '600 62px Cinzel, Georgia, serif';
+    const text = name.toUpperCase(), w = Math.min(1000, g.measureText(text).width + 70);
+    g.fillStyle = 'rgba(20, 8, 11, 0.78)'; g.fillRect((1024 - w) / 2, 14, w, 100);
+    g.fillStyle = '#dcb766'; g.fillRect((1024 - w) / 2, 14, w, 4);
+    g.fillStyle = '#f5eddf'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, 512, 68, 960);
+    const t = new THREE.CanvasTexture(cv); t.colorSpace = THREE.SRGBColorSpace;
+    cache.set(name, { t, w: w / 1024 });
+    return cache.get(name);
+  };
+  for (let i = 0; i < 5; i++) { const s = new THREE.Sprite(new THREE.SpriteMaterial({ transparent: true, depthWrite: false, fog: false })); s.visible = false; scene.add(s); pool.push(s); }
+  return {
+    update(pos) {
+      if (!pos) { for (const s of pool) s.visible = false; return; }
+      const near = [];
+      for (const b of named) { const d = Math.hypot(b.cx - pos.x, b.cz - pos.z) - Math.sqrt(b.area) / 2; if (d < 55) near.push({ b, d }); }
+      near.sort((a, c) => a.d - c.d);
+      pool.forEach((s, i) => {
+        const n = near[i];
+        if (!n) { s.visible = false; return; }
+        // hang the plate on the point of the footprint nearest the player
+        const b = n.b; let bx = b.cx, bz = b.cz, bd = 1e9;
+        for (let k = 0, m = b.ring.length; k < m; k++) {
+          const a = b.ring[k], c = b.ring[(k + 1) % m], ex = c[0] - a[0], ez = c[1] - a[1];
+          let t = ((pos.x - a[0]) * ex + (pos.z - a[1]) * ez) / (ex * ex + ez * ez || 1); t = t < 0.15 ? 0.15 : t > 0.85 ? 0.85 : t;
+          const qx = a[0] + ex * t, qz = a[1] + ez * t, d = Math.hypot(qx - pos.x, qz - pos.z);
+          if (d < bd) { bd = d; bx = qx; bz = qz; }
+        }
+        const dx = pos.x - bx, dz = pos.z - bz, dl = Math.hypot(dx, dz) || 1, tex = texFor(b.name);
+        s.material.map = tex.t; s.material.opacity = Math.max(0, Math.min(1, (60 - bd) / 18));
+        s.position.set(bx + (dx / dl) * 0.6, Math.min(b.h - 1, 5.2), bz + (dz / dl) * 0.6);
+        const w = Math.min(14, 4.5 + bd * 0.2); s.scale.set(w, w / 8, 1);
+        s.visible = bd > 3;
+      });
+    },
+  };
+}
+
 function createParticles(scene, env, quality) {
   const N = quality === 'low' ? 90 : quality === 'medium' ? 220 : 380, BOX = 50;
   const pos = new Float32Array(N * 3), seed = new Float32Array(N);
@@ -423,11 +501,11 @@ function createParticles(scene, env, quality) {
   scene.add(pts);
   let kind = null, fall = 1, drift = 1;
   env.listeners.push((e) => {
-    kind = e.rain ? 'rain' : e.S.particles; pts.visible = !!kind;
+    kind = e.rainOn() ? 'rain' : e.snowOn() ? 'snow' : e.S.particles; pts.visible = !!kind;
     if (kind === 'rain') { mat.color.set('#9db2dc'); mat.size = 0.075; fall = 26; drift = 0.25; return; }
-    if (kind === 'leaf') { mat.color.set(e.T.night ? '#7a4a22' : '#d9822b'); mat.size = 0.12; fall = 1.3; drift = 1.6; }
-    if (kind === 'snow') { mat.color.set(e.T.night ? '#aab4c8' : '#ffffff'); mat.size = 0.13; fall = 1.9; drift = 0.8; }
-    if (kind === 'petal') { mat.color.set(e.T.night ? '#8a6a78' : '#f6c4d4'); mat.size = 0.15; fall = 0.9; drift = 1.4; }
+    if (kind === 'leaf') { mat.color.set(e.T.night > 0.5 ? '#7a4a22' : '#d9822b'); mat.size = 0.12; fall = 1.3; drift = 1.6; }
+    if (kind === 'snow') { mat.color.set(e.T.night > 0.5 ? '#aab4c8' : '#ffffff'); mat.size = 0.13; fall = 1.9; drift = 0.8; }
+    if (kind === 'petal') { mat.color.set(e.T.night > 0.5 ? '#8a6a78' : '#f6c4d4'); mat.size = 0.15; fall = 0.9; drift = 1.4; }
   });
   let time = 0;
   return {

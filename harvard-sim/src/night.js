@@ -230,6 +230,14 @@ export function createNight(game) {
     return tgt.set(p.pos.x + fx * (hit + 1.3), top + 0.15, p.pos.z + fz * (hit + 1.3));
   };
 
+  // grapple target and input; also used by "fun moves" outside the night mode
+  api.grappleTick = (on = true) => {
+    const g = !on || p.grapple || p.frozen ? null : findGrapple();
+    reticle.visible = !!g;
+    if (g) reticle.position.copy(g);
+    if (game.input.take('grapple') && g) { p.startGrapple(g.x, g.y, g.z); game.audio.zip(); }
+  };
+
   // ---------- per frame
   api.update = (dt, t) => {
     if (!api.active) return;
@@ -247,11 +255,7 @@ export function createNight(game) {
     }
     spGeo.attributes.position.needsUpdate = true; spGeo.attributes.color.needsUpdate = true;
 
-    // grapple target and input
-    const g = p.grapple || p.frozen ? null : findGrapple();
-    reticle.visible = !!g;
-    if (g) reticle.position.copy(g);
-    if (inp.take('grapple') && g) { p.startGrapple(g.x, g.y, g.z); game.audio.zip(); }
+    api.grappleTick();
     if (inp.take('strike')) api.strike();
     if (inp.take('counter')) api.counter();
 
