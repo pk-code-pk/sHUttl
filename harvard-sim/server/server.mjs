@@ -56,3 +56,13 @@ setInterval(() => {
 }, TICK);
 setInterval(() => { for (const [ws, p] of players) { if (!p.alive) { ws.terminate(); continue; } p.alive = false; try { ws.ping(); } catch { /* closing */ } } }, 15000);
 server.listen(PORT, () => console.log(`campus relay listening on :${PORT}`));
+
+// Free hosts put an idle service to sleep, and the first player after that waits for it to wake.
+// Requesting our own public address every ten minutes counts as traffic and keeps it up. Render
+// sets RENDER_EXTERNAL_URL for us; set KEEP_AWAKE=0 to switch this off.
+const self = process.env.KEEP_AWAKE_URL || process.env.RENDER_EXTERNAL_URL;
+if (self && process.env.KEEP_AWAKE !== '0') {
+  const ping = () => { import(self.startsWith('https') ? 'node:https' : 'node:http').then((h) => h.get(self, (res) => res.resume()).on('error', () => {})); };
+  setInterval(ping, 10 * 60 * 1000);
+  console.log(`keeping awake by pinging ${self} every 10 minutes`);
+}
