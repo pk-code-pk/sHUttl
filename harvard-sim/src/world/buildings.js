@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FBuf, triangulate, GeoBuilder } from './meshutil.js';
-import { hash01, ringArea } from '../shared/geom.js';
+import { hash01, ringArea, simplifyRing } from '../shared/geom.js';
 import { obbOf } from './data.js';
 
 const C = (hex) => new THREE.Color(hex);
@@ -56,12 +56,12 @@ function pickWall(b) {
   if (NAMED[b.name]) return C(NAMED[b.name]);
   const tagged = parseColour(b.col);
   if (tagged) return tagged;
-  const h = hash01(b.i * 7 + 3);
+  const id = b.ci ?? b.i, h = hash01(id * 7 + 3);
   let cat = b.cat;
   if (b.hv && cat !== 'garage' && cat !== 'parking' && cat !== 'roof' && cat !== 'boat') cat = 'uni';
   const list = PAL[cat] || PAL.com;
   const c = list[Math.floor(h * list.length) % list.length].clone();
-  const v = 0.92 + hash01(b.i * 13 + 1) * 0.16;
+  const v = 0.92 + hash01(id * 13 + 1) * 0.16;
   return c.multiplyScalar(v);
 }
 
@@ -75,7 +75,7 @@ function pickRoof(b, pitched) {
   if (tagged) return tagged;
   if (b.hv && pitched) return ROOF_SLATE;
   const list = pitched ? ROOF_PITCH : ROOF_FLAT;
-  return list[Math.floor(hash01(b.i * 5 + 11) * list.length) % list.length];
+  return list[Math.floor(hash01((b.ci ?? b.i) * 5 + 11) * list.length) % list.length];
 }
 
 class BBuf {
@@ -159,8 +159,58 @@ const FLAT = new Set(['Harvard Science Center', 'Smith Campus Center', 'William 
   'Harvard Square Parking Garage', 'Broadway Garage', 'Soldiers Field Park Garage', 'Holyoke Center', 'Memorial Hall Tower']);
 const STEEP_BANDED = new Set(['Memorial Hall', 'Annenberg Hall']);
 
+// Move every corner of a ring `w` metres towards (toSolid = -1 for an outline, 1 for a courtyard) the building.
+function insetRing(ring, w, toSolid) {
+  const n = ring.length, s = (ringArea(ring) > 0 ? 1 : -1) * toSolid, out = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[(i + n - 1) % n], c = ring[i], d = ring[(i + 1) % n];
+    let d0x = c[0] - a[0], d0z = c[1] - a[1], d1x = d[0] - c[0], d1z = d[1] - c[1];
+    const l0 = Math.hypot(d0x, d0z) || 1, l1 = Math.hypot(d1x, d1z) || 1;
+    d0x /= l0; d0z /= l0; d1x /= l1; d1z /= l1;
+    const n0x = -d0z * s, n0z = d0x * s, n1x = -d1z * s, n1z = d1x * s; // inward normals
+    let mx = n0x + n1x, mz = n0z + n1z; const ml = Math.hypot(mx, mz);
+    if (ml < 1e-4) { mx = n0x; mz = n0z; } else { mx /= ml; mz /= ml; }
+    const k = Math.min(2.2, 1 / Math.max(0.3, mx * n0x + mz * n0z));
+    out.push([c[0] + mx * w * k, c[1] + mz * w * k]);
+  }
+  return out;
+}
+// True when no two edges of the rings cross: only then can the deck be triangulated cleanly.
+function ringsAreSimple(rings) {
+  const segs = [];
+  rings.forEach((r, ri) => { for (let i = 0; i < r.length; i++) segs.push([r[i], r[(i + 1) % r.length], ri, i, r.length]); });
+  const side = (a, b, c) => (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  for (let i = 0; i < segs.length; i++) for (let j = i + 1; j < segs.length; j++) {
+    const [a, b, ri, ii, n] = segs[i], [c, d, rj, jj] = segs[j];
+    if (ri === rj && (jj === ii + 1 || (ii === 0 && jj === n - 1))) continue;   // neighbours share a corner
+    if (Math.max(a[0], b[0]) < Math.min(c[0], d[0]) || Math.max(c[0], d[0]) < Math.min(a[0], b[0]) || Math.max(a[1], b[1]) < Math.min(c[1], d[1]) || Math.max(c[1], d[1]) < Math.min(a[1], b[1])) continue;
+    if (side(a, b, c) * side(a, b, d) < 0 && side(c, d, a) * side(c, d, b) < 0) return false;
+  }
+  return true;
+}
+// The roof line and the widest sloped edge (up to `w`) whose inner deck does not fold over itself.
+// Outlines full of small jogs (bays, chimney breasts) are smoothed first: a roof does not follow those.
+function skirtFit(b, w) {
+  for (const tol of [0, 0.6, 1.2, 2]) {
+    const ring = tol ? simplifyRing(b.ring, tol) : b.ring, holes = tol ? b.holes.map((h) => simplifyRing(h, tol)) : b.holes;
+    if (ring.length < 3 || holes.some((h) => h.length < 3)) continue;
+    for (const f of [1, 0.75, 0.55]) {
+      const top = insetRing(ring, w * f, -1), topHoles = holes.map((h) => insetRing(h, w * f, 1));
+      const a0 = ringArea(ring), a1 = ringArea(top);
+      if (a0 * a1 > 0 && Math.abs(a1) < Math.abs(a0) && ringsAreSimple([top, ...topHoles])) return { w: w * f, ring, holes, top, topHoles, smoothed: tol > 0 };
+    }
+  }
+  return null;
+}
+
 // Decide what kind of roof a footprint gets.
 function roofPlan(b) {
+  const plan = roofPlan0(b);
+  if (plan.kind !== 'skirt') return plan;
+  const fit = skirtFit(b, plan.w);
+  return fit ? { ...plan, ...fit } : { ...plan, kind: 'field' };
+}
+function roofPlan0(b) {
   if (b.minH > 0 || b.cat === 'roof' || b.cat === 'parking' || FLAT.has(b.name)) return { kind: 'flat' };
   if (b.name === 'Cambridge KiOSK') return { kind: 'flat' };
   let shape = b.roof;
@@ -169,8 +219,11 @@ function roofPlan(b) {
   // Old Harvard brick almost always carries a slate roof even where the map does not say so.
   if (!shape && b.hv && b.cat === 'uni' && b.area > 140 && b.area < 9500 && b.h < 26) shape = 'hipped';
   if (!PITCHED.has(shape)) return { kind: 'flat' };
-  const obb = obbOf(b);
+  let obb = obbOf(b);
   if (!obb || obb.hw < 1.2) return { kind: 'flat' };
+  if (b.rx) obb = { ...obb, ux: -obb.uz, uz: obb.ux, hl: obb.hw, hw: obb.hl };   // surveyed: the ridge runs the short way
+  // surveyed mansard: steep sides all round and a deck on top
+  if (b.lz && shape === 'mansard' && b.roofH) return { kind: 'skirt', w: Math.min(3, Math.max(1.2, b.roofH * 0.5)), rise: b.roofH };
   const fill = b.area / (4 * obb.hl * obb.hw);
   const chimneys = b.cat === 'res' || b.cat === 'apt' || (b.hv && b.cat === 'uni');
   if (banded && !b.holes.length) return { kind: 'box', shape: 'gabled', obb, style: 1, chimneys: false };
@@ -178,13 +231,19 @@ function roofPlan(b) {
     const s = shape === 'pyramidal' ? 'pyramidal' : (shape === 'hipped' || shape === 'mansard' || shape === 'half-hipped') && fill > 0.8 ? 'hipped' : 'gabled';
     return { kind: 'box', shape: s, obb, style: 0, chimneys };
   }
+  if (b.lz && b.roofH && b.area > 60) {
+    // keep the sloped edge narrower than the narrowest wing so the deck never folds over itself
+    let per = 0;
+    for (const r of [b.ring, ...b.holes]) for (let i = 0; i < r.length; i++) per += Math.hypot(r[(i + 1) % r.length][0] - r[i][0], r[(i + 1) % r.length][1] - r[i][1]);
+    return { kind: 'skirt', w: Math.max(1.2, Math.min(3.2, b.roofH * 0.9, 0.55 * b.area / per)), rise: b.roofH };
+  }
   if (b.area > 180) return { kind: 'skirt', w: Math.min(3.4, Math.max(1.6, Math.sqrt(b.area) * 0.06)), rise: Math.min(3.4, Math.max(1.8, Math.sqrt(b.area) * 0.055)) };
   return { kind: 'flat' };
 }
 
 function emitBuilding(B, b) {
   const wallC = pickWall(b);
-  const seed = Math.floor(hash01(b.i * 31 + 7) * 60);
+  const seed = Math.floor(hash01((b.ci ?? b.i) * 31 + 7) * 60);
   const blank = b.cat === 'garage' || b.cat === 'roof' || b.cat === 'parking' || b.h - b.minH < 2.6;
   const wkind = blank ? 2 : 0;
   const y0 = b.minH, y1 = b.h;
@@ -259,23 +318,15 @@ function emitBuilding(B, b) {
     // Sloped edge all the way round with a flat deck on top: reads as a hipped slate roof on
     // courtyard Houses and other footprints too irregular for a single ridge.
     const roofC = pickRoof(b, true), w = plan.w, rh = plan.rise;
-    const inset = (ring, toSolid) => {
-      const n = ring.length, s = (ringArea(ring) > 0 ? 1 : -1) * toSolid, out = [];
-      for (let i = 0; i < n; i++) {
-        const a = ring[(i + n - 1) % n], c = ring[i], d = ring[(i + 1) % n];
-        let d0x = c[0] - a[0], d0z = c[1] - a[1], d1x = d[0] - c[0], d1z = d[1] - c[1];
-        const l0 = Math.hypot(d0x, d0z) || 1, l1 = Math.hypot(d1x, d1z) || 1;
-        d0x /= l0; d0z /= l0; d1x /= l1; d1z /= l1;
-        const n0x = -d0z * s, n0z = d0x * s, n1x = -d1z * s, n1z = d1x * s; // inward normals
-        let mx = n0x + n1x, mz = n0z + n1z; const ml = Math.hypot(mx, mz);
-        if (ml < 1e-4) { mx = n0x; mz = n0z; } else { mx /= ml; mz /= ml; }
-        const k = Math.min(2.2, 1 / Math.max(0.3, mx * n0x + mz * n0z));
-        out.push([c[0] + mx * w * k, c[1] + mz * w * k]);
+    const { ring: eave, holes: eaveHoles, top, topHoles } = plan;
+    const rings = [[eave, top], ...eaveHoles.map((h, i) => [h, topHoles[i]])];
+    if (plan.smoothed) {                                           // the roof line left the walls here and there: close the gap
+      const cap = triangulate(b.ring, b.holes);
+      for (let i = 0; i < cap.idx.length; i += 3) {
+        const p = cap.pts[cap.idx[i]], q = cap.pts[cap.idx[i + 1]], r = cap.pts[cap.idx[i + 2]];
+        B.tri([p[0], y1 - 0.02, p[1]], [q[0], y1 - 0.02, q[1]], [r[0], y1 - 0.02, r[1]], roofC, seed, 1);
       }
-      return out;
-    };
-    const top = inset(b.ring, -1), topHoles = b.holes.map((h) => inset(h, 1));
-    const rings = [[b.ring, top], ...b.holes.map((h, i) => [h, topHoles[i]])];
+    }
     for (const [lo, hi] of rings) for (let i = 0, n = lo.length; i < n; i++) {
       const j = (i + 1) % n;
       const A = [lo[i][0], y1, lo[i][1]], Bq = [lo[j][0], y1, lo[j][1]], C2 = [hi[j][0], y1 + rh, hi[j][1]], D = [hi[i][0], y1 + rh, hi[i][1]];
@@ -290,8 +341,8 @@ function emitBuilding(B, b) {
     // dormer windows along the longer runs of Harvard roofs
     if (b.hv && rh > 2) {
       const white = new THREE.Color('#dedad0'), glass = new THREE.Color('#1c2a3a');
-      for (let i = 0, n = b.ring.length; i < n; i++) {
-        const p = b.ring[i], q = b.ring[(i + 1) % n], t0 = top[i], t1 = top[(i + 1) % n];
+      for (let i = 0, n = eave.length; i < n; i++) {
+        const p = eave[i], q = eave[(i + 1) % n], t0 = top[i], t1 = top[(i + 1) % n];
         const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
         if (l < 9) continue;
         const k = Math.floor(l / 5.2), rot = Math.atan2(-(q[1] - p[1]), q[0] - p[0]);
@@ -311,6 +362,63 @@ function emitBuilding(B, b) {
       if (l > 7 && acc > 26) { acc = 0; B.box((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, y1 + rh * 0.6, y1 + rh + 2.1, 1.6, 1.0, Math.atan2(-(q[1] - p[1]), q[0] - p[0]), chim, seed); }
     }
     rise = () => rh;
+  } else if (plan.kind === 'field') {
+    // The same sloped-edge roof for outlines too jagged to inset: cut the footprint into small
+    // triangles and lift each corner by how far it is from the nearest wall.
+    const roofC = pickRoof(b, true), deck = roofC.clone().multiplyScalar(0.8), w = plan.w, rh = plan.rise;
+    const edges = [];
+    for (const r of [b.ring, ...b.holes]) for (let i = 0; i < r.length; i++) edges.push([r[i], r[(i + 1) % r.length]]);
+    const lift = (x, z) => {
+      let d = w;
+      for (const [p, q] of edges) {
+        const dx = q[0] - p[0], dz = q[1] - p[1], l2 = dx * dx + dz * dz || 1, t = Math.max(0, Math.min(1, ((x - p[0]) * dx + (z - p[1]) * dz) / l2));
+        const e = Math.hypot(x - p[0] - dx * t, z - p[1] - dz * t);
+        if (e < d) d = e;
+      }
+      return rh * (d / w);
+    };
+    const { pts, idx } = triangulate(b.ring, b.holes);
+    const L = Math.max(2.6, Math.sqrt(b.area / 1200));               // edge length to split down to
+    const emit = (p, q, r, depth) => {
+      const lp = Math.hypot(q[0] - p[0], q[1] - p[1]) > L, lq = Math.hypot(r[0] - q[0], r[1] - q[1]) > L, lr = Math.hypot(p[0] - r[0], p[1] - r[1]) > L;
+      if (depth < 9 && (lp || lq || lr)) {
+        // split every long edge at its middle: neighbours make the same cut, so no cracks open
+        const a = lp ? [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2] : null, c = lq ? [(q[0] + r[0]) / 2, (q[1] + r[1]) / 2] : null, e = lr ? [(r[0] + p[0]) / 2, (r[1] + p[1]) / 2] : null;
+        const n = (a ? 1 : 0) + (c ? 1 : 0) + (e ? 1 : 0), d = depth + 1;
+        if (n === 3) { emit(p, a, e, d); emit(a, q, c, d); emit(e, c, r, d); emit(a, c, e, d); }
+        else if (n === 1) { if (a) { emit(p, a, r, d); emit(a, q, r, d); } else if (c) { emit(p, q, c, d); emit(p, c, r, d); } else { emit(p, q, e, d); emit(e, q, r, d); } }
+        else if (!a) { emit(c, r, e, d); emit(p, q, c, d); emit(p, c, e, d); }
+        else if (!c) { emit(p, a, e, d); emit(a, q, r, d); emit(a, r, e, d); }
+        else { emit(a, q, c, d); emit(p, a, c, d); emit(p, c, r, d); }
+        return;
+      }
+      const hp = lift(p[0], p[1]), hq = lift(q[0], q[1]), hr = lift(r[0], r[1]);
+      const flat = hp > rh - 0.01 && hq > rh - 0.01 && hr > rh - 0.01;
+      if (flat) B.tri([p[0], y1 + rh, p[1]], [q[0], y1 + rh, q[1]], [r[0], y1 + rh, r[1]], deck, seed, 1);
+      else B.tri([p[0], y1 + hp, p[1]], [q[0], y1 + hq, q[1]], [r[0], y1 + hr, r[1]], roofC, seed, 1, 0, 1, 0, 0, y1);
+    };
+    for (let i = 0; i < idx.length; i += 3) emit(pts[idx[i]], pts[idx[i + 1]], pts[idx[i + 2]], 0);
+    // dormers and chimneys on the long straight runs
+    const s = ringArea(b.ring) > 0 ? 1 : -1;
+    let acc = 14;
+    for (let i = 0, n = b.ring.length; i < n; i++) {
+      const p = b.ring[i], q = b.ring[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (l < 9) continue;
+      const ix = (-(q[1] - p[1]) / l) * s, iz = ((q[0] - p[0]) / l) * s, rot = Math.atan2(-(q[1] - p[1]), q[0] - p[0]);   // into the building
+      const mx = (p[0] + q[0]) / 2 + ix * w * 1.3, mz = (p[1] + q[1]) / 2 + iz * w * 1.3;
+      if (lift(mx, mz) < rh - 0.01) continue;                       // a run facing a narrow gap, not a real roof slope
+      if (b.hv && rh > 2) {
+        const white = new THREE.Color('#dedad0'), glass = new THREE.Color('#1c2a3a'), k = Math.floor(l / 5.2);
+        for (let j = 0; j < k; j++) {
+          const f = (j + 0.5) / k, ox = p[0] + (q[0] - p[0]) * f, oz = p[1] + (q[1] - p[1]) * f;
+          B.box(ox + ix * w * 0.62, oz + iz * w * 0.62, y1 + rh * 0.3, y1 + rh * 0.3 + 1.5, 1.3, w * 0.75, rot, white, seed);
+          B.box(ox + ix * w * 0.3, oz + iz * w * 0.3, y1 + rh * 0.3 + 0.3, y1 + rh * 0.3 + 1.25, 0.8, 0.12, rot, glass, seed);
+        }
+      }
+      acc += l;
+      if (acc > 26) { acc = 0; B.box(mx, mz, y1 + rh * 0.6, y1 + rh + 2.1, 1.6, 1.0, rot, chim, seed); }
+    }
+    rise = lift;
   } else {
     const roofC = b.cat === 'roof' ? wallC : pickRoof(b, false);
     const { pts, idx } = triangulate(b.ring, b.holes);

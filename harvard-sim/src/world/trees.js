@@ -91,18 +91,20 @@ function inner(seed) {
 }
 
 // Broad shade tree (oak, maple): stout trunk, a few heavy limbs, wide crown. About 13 m.
-function broadGeo(n) {
+function broadGeo(n, far = false) {
   const gb = new GeoBuilder(), crown = [0, 9.4, 0, 4.2, 3.1, 4.2];
   gb.color(TRUNK);
+  if (far) { limb(gb, [0, 0, 0], [0.1, 8.4, 0], 0.44, 0.24, 4); return withLeaves(gb, crown, shell(n, -0.5, 1), 3.5); }
   limb(gb, [0, 0, 0], [0.1, 6.4, 0], 0.44, 0.3, 6);
   limb(gb, [0.1, 5.6, 0], [1.9, 8.6, 0.6], 0.26, 0.14); limb(gb, [0.1, 5.6, 0], [-1.7, 8.8, -1.0], 0.26, 0.14); limb(gb, [0.1, 5.8, 0], [-0.3, 9.4, 1.5], 0.24, 0.12);
   return withLeaves(gb, crown, shell(n, -0.5, 1).concat(inner(1)), 2.25);
 }
 // Vase-shaped tree (the Yard's elms and honey locusts): tall trunk, limbs arching up into a
 // crown held high so you can see under it. About 17 m.
-function vaseGeo(n) {
+function vaseGeo(n, far = false) {
   const gb = new GeoBuilder(), crown = [0, 12.6, 0, 4.4, 3.4, 4.4];
   gb.color(TRUNK);
+  if (far) { limb(gb, [0, 0, 0], [0, 11.4, 0], 0.42, 0.2, 4); return withLeaves(gb, crown, shell(n, -0.62, 2), 3.6); }
   limb(gb, [0, 0, 0], [0, 8.2, 0], 0.42, 0.28, 6);
   limb(gb, [0, 7.6, 0], [2.3, 11.4, 0.8], 0.24, 0.12); limb(gb, [0, 7.6, 0], [-2.1, 11.6, -1.1], 0.24, 0.12); limb(gb, [0, 7.8, 0], [-0.6, 12.0, 2.0], 0.22, 0.1); limb(gb, [0, 7.8, 0], [0.7, 12.2, -2.0], 0.22, 0.1);
   return withLeaves(gb, crown, shell(n, -0.62, 2).concat(inner(2)), 2.3);
@@ -145,6 +147,8 @@ export function buildTrees(world, env, collider, quality) {
   };
   const clusters = quality === 'high' ? 20 : quality === 'medium' ? 15 : 10;
   const geos = { b: broadGeo(clusters), v: vaseGeo(clusters), c: coniferGeo() };
+  // a much lighter model for trees too far away to make out their leaves: there are thousands of them
+  const farGeos = { b: broadGeo(6, true), v: vaseGeo(6, true) };
   const { x0, z0 } = world.bounds;
   const chunks = new Map();
   const stride = quality === 'low' ? 2 : 1;
@@ -177,6 +181,13 @@ export function buildTrees(world, env, collider, quality) {
     mesh.computeBoundingSphere();
     group.add(mesh);
     meshes.push(mesh);
+    if (farGeos[g]) {
+      const far = new THREE.InstancedMesh(farGeos[g], mat, list.length);
+      far.instanceMatrix = mesh.instanceMatrix; far.instanceColor = mesh.instanceColor;   // same trees, same colours
+      far.boundingSphere = mesh.boundingSphere; far.receiveShadow = true; far.visible = false;
+      mesh.userData.far = far;
+      group.add(far);
+    }
   }
   // fallen leaves under the deciduous trees (autumn only)
   let litter = null;
@@ -190,7 +201,7 @@ export function buildTrees(world, env, collider, quality) {
     }
     const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
     const plane = new THREE.PlaneGeometry(1, 1); plane.rotateX(-Math.PI / 2);
-    const list = world.trees.map((t, i) => ({ t, i })).filter(({ t, i }) => t.kind < 2 && i % 2 === 0 && !world.isRiver(t.x, t.z));
+    const list = world.trees.map((t, i) => ({ t, i })).filter(({ t, i }) => t.kind < 2 && i % 3 === 0 && !world.isRiver(t.x, t.z));
     litter = new THREE.InstancedMesh(plane, new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, transparent: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -14 }), list.length);
     list.forEach(({ t, i }, n) => {
       const sc = 9 + t.size * 6;
@@ -229,8 +240,13 @@ export function buildTrees(world, env, collider, quality) {
   env.listeners.push(recolor);
   // far trees are hidden: they are lost in the haze anyway and are most of the triangle count
   const range = quality === 'high' ? 1900 : quality === 'medium' ? 1300 : 700;
+  const near = quality === 'high' ? 170 : quality === 'medium' ? 130 : 90;
   const cull = (cam) => {
-    for (const m of meshes) { const c = m.boundingSphere.center; m.visible = Math.hypot(c.x - cam.x, c.z - cam.z) - m.boundingSphere.radius < range; }
+    for (const m of meshes) {
+      const c = m.boundingSphere.center, d = Math.hypot(c.x - cam.x, c.z - cam.z) - m.boundingSphere.radius, far = m.userData.far;
+      m.visible = d < (far ? near : range);
+      if (far) far.visible = d >= near && d < range;
+    }
   };
   return { group, meshes, cull };
 }

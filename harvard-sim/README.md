@@ -6,11 +6,13 @@ affiliated with or endorsed by Harvard University.
 
 ## What is in it
 
-- About 4,900 buildings from OpenStreetMap footprints, with heights, pitched roofs and
-  procedural windows that light up at night.
+- About 4,900 buildings from OpenStreetMap footprints. Wall heights, roof shapes, ridge directions
+  and towers-on-podiums are measured from the 2021 USGS LiDAR survey; windows are procedural and
+  light up at night.
 - Hand-built landmarks: John Harvard (rub the shoe), Widener's steps and colonnade, Memorial
   Church's steeple, Memorial Hall's tower, the House cupolas, the Yard gates, Harvard Stadium.
-- The Charles with its bridges, 6,600 trees, four seasons and three times of day.
+- The Charles with its bridges, four seasons and three times of day, and about 15,000 trees, each
+  standing where the LiDAR survey found a crown and as tall as it measured.
 - The real shuttle network: nine routes and 24 stops from the public Harvard shuttle feed. Board
   at a stop, ride, get off anywhere. Stops show when the next bus is due.
 - 61 places to discover, a 13-item bucket list, a map with fast travel, rooftop elevators and an
@@ -70,8 +72,15 @@ Vercel at this folder works with no further settings.
 ```
 bash tools/fetch-osm.sh                 # OpenStreetMap extract -> tools/osm-cache/
 python3 tools/dump-shuttle.py           # shuttle stops and routes -> tools/shuttle.json
+pip install laspy lazrs numpy
+python3 tools/fetch-lidar.py            # USGS LiDAR -> tools/lidar-cache/ (about 250 MB, optional)
 npm run world                           # -> data/world.json  (add `-- --svg` for a debug map)
 ```
+
+The LiDAR step is optional: without `tools/lidar-cache/` the builder falls back to map tags and
+guessed heights and scatters trees itself. With it, every footprint gets its surveyed eave height,
+roof rise and roof type, flat buildings that step up get an outline per level, and trees are
+placed on the surveyed canopy peaks at their measured heights. The ground itself stays flat.
 
 Landmarks, their blurbs and the height overrides live in `tools/landmarks.mjs`.
 
@@ -87,4 +96,5 @@ src/ui.js, src/map.js  HUD, menus, minimap and full map
 tools/                 world builder and bundler
 ```
 
-Map data © OpenStreetMap contributors, available under the Open Database License.
+Map data © OpenStreetMap contributors, available under the Open Database License. Building and
+tree heights from the USGS 3D Elevation Program (MA_CentralEastern_1_2021 LiDAR, public domain).

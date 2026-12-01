@@ -5,3 +5,5 @@ tools/osm-cache/
 !data/
 data/debug.svg
 .vercel
+tools/lidar-cache
+tools/lidar-cache/

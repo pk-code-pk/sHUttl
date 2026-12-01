@@ -15,8 +15,12 @@ export function decodeWorld(raw) {
     };
     const c = ringCentroid(ring);
     o.cx = c[0]; o.cz = c[1];
-    // booths, kiosks and sheds: a tiny footprint is never a tall building
-    if (!o.minH && o.area < 45 && o.h > 4.2 && o.cat !== 'church') o.h = 3.4;
+    if (b.lz) o.lz = true;            // height and roof surveyed by LiDAR
+    if (b.rx) o.rx = true;            // the ridge runs across the short axis
+    if (b.t) { o.tier = true; o.ci = b.ho; }   // an upper step of building `ho`: solid, and coloured like it
+    // booths, kiosks and sheds: a tiny footprint is never a tall building (only where the height is a guess)
+    if (o.lz) { /* measured */ }
+    else if (!o.minH && o.area < 45 && o.h > 4.2 && o.cat !== 'church') o.h = 3.4;
     else if (!o.minH && o.area < 90 && o.h > 6.6 && (o.cat === 'res' || o.cat === 'com')) o.h = 6.4;
     return o;
   });
