@@ -61,7 +61,7 @@ function bodyGeo(look) {
       gb.quad(x0 - nx, y0 - ny, z, x1 - nx, y1 - ny, z, x1 + nx, y1 + ny, z, x0 + nx, y0 + ny, z);
       gb.quad(x0 + nx, y0 + ny, z, x1 + nx, y1 + ny, z, x1 - nx, y1 - ny, z, x0 - nx, y0 - ny, z);
     };
-    gb.rgb(0.96, 0.96, 0.94); stroke(0, 1.0, 0, 1.17); stroke(0, 1.16, -0.1, 1.33); stroke(0, 1.16, 0.1, 1.33);
+    gb.color(C(look.letterColor || '#f5f5f0')); stroke(0, 1.0, 0, 1.17); stroke(0, 1.16, -0.1, 1.33); stroke(0, 1.16, 0.1, 1.33);
   }
   if (look.bag === 'backpack') { gb.color(C('#3a3d44')); gb.box(0, 0.98, -0.21, 0.32, 0.4, 0.15); gb.color(C('#55585f')); gb.box(0, 1.02, -0.3, 0.2, 0.16, 0.05); }
   return gb.geometry();
@@ -268,5 +268,5 @@ export function heroLook(base) {
 
 export function yalieLook(rand, captain) {
   const O = LOOK_OPTIONS, pick = (a) => a[Math.floor(rand() * a.length) % a.length];
-  return { skin: pick(O.skin), hair: pick(O.hair.slice(0, 6)), hairStyle: pick(['short', 'long', 'buzz']), top: captain ? '#f1ece0' : '#0f2d5c', bottom: captain ? '#0f2d5c' : '#b9a27a', hat: captain ? 'cap' : 'none', bag: 'none', mask: true, letter: 'Y', stole: captain ? '#0f2d5c' : undefined };
+  return { skin: pick(O.skin), hair: pick(O.hair.slice(0, 6)), hairStyle: pick(['short', 'long', 'buzz']), top: captain ? '#f1ece0' : '#0f2d5c', bottom: captain ? '#0f2d5c' : '#b9a27a', hat: captain ? 'cap' : 'none', bag: 'none', mask: true, letter: 'Y', letterColor: captain ? '#0f2d5c' : '#f5f5f0' };
 }
