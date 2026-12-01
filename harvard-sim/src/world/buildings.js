@@ -40,13 +40,16 @@ const NAMED = {
   'Biological Laboratories': '#a85a45', 'Harvard Lampoon Building': '#a25340', 'Loeb Drama Center': '#b9b1a3', 'Canaday Hall AB': '#9a5340',
   'Canaday Hall CD': '#9a5340', 'Canaday Hall EFG': '#9a5340', 'Harvard Coop': '#a5553f', 'Baker Library | Bloomberg Center': '#a8553f',
 };
-const COPPER_ROOFS = new Set(['Austin Hall']);
+const COPPER_ROOFS = new Set([]);
 
 function parseColour(s) {
   if (!s) return null;
   s = s.trim().toLowerCase();
-  if (/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(s) || s in THREE.Color.NAMES) return new THREE.Color(s);
-  return null;
+  if (!(/^#([0-9a-f]{3}|[0-9a-f]{6})$/.test(s) || s in THREE.Color.NAMES)) return null;
+  const c = new THREE.Color(s);
+  // a roof or wall tagged plain black renders as a hole in the world; keep it charcoal
+  if (c.r + c.g + c.b < 0.06) c.set('#33353a');
+  return c;
 }
 
 function pickWall(b) {
@@ -62,7 +65,11 @@ function pickWall(b) {
   return c.multiplyScalar(v);
 }
 
+// Roofs that are famously not grey slate.
+const ROOF_NAMED = { 'Sever Hall': '#8f4435', 'Weld Boathouse': '#a5533e', 'Newell Boat House': '#5d3a36', 'Austin Hall': '#7a4a3c', 'Harvard Lampoon Building': '#5b4a41' };
+
 function pickRoof(b, pitched) {
+  if (ROOF_NAMED[b.name]) return C(ROOF_NAMED[b.name]);
   if (COPPER_ROOFS.has(b.name)) return ROOF_COPPER;
   const tagged = parseColour(b.rc);
   if (tagged) return tagged;
