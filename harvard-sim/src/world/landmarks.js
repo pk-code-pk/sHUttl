@@ -27,9 +27,30 @@ function spotOn(b, dirX, dirZ, frac = 0.5) {
   return last ? [last.x, last.z] : [b.cx, b.cz];
 }
 
-function cupola(gb, x, z, y, s, dome, rot = 0) {
+// A Georgian House tower: brick stage, white clock stage with a balustrade, open lantern, dome.
+function cupola(gb, x, z, y, s, dome, rot = 0, brick = null, tiers = 0) {
+  let b = y - 1;
+  if (brick) {
+    gb.color(C(brick)); gb.box(x, b, z, 6.6 * s, 6.2 * s + 1, 6.6 * s, rot);
+    gb.color(C(WHITE)); gb.box(x, b + 6.2 * s + 1, z, 7.3 * s, 0.5 * s, 7.3 * s, rot);
+    // balustrade
+    for (let i = 0; i < 4; i++) { const a = rot + (i / 4) * Math.PI * 2; gb.box(x + Math.cos(a) * 3.45 * s, b + 6.7 * s + 1, z + Math.sin(a) * 3.45 * s, 7.1 * s, 0.9 * s, 0.22 * s, -a + Math.PI / 2); }
+    y = b + 6.7 * s + 2;
+  }
+  for (let t = 0; t < tiers; t++) {  // extra white stages, each a little narrower (Lowell)
+    const w = (5.9 - t * 0.5) * s;
+    gb.color(C(WHITE)); gb.box(x, y - 1, z, w, 4.4 * s + 1, w, rot);
+    gb.color(C('#2a3038'));
+    for (let i = 0; i < 4; i++) { const a = rot + (i / 4) * Math.PI * 2; gb.box(x + Math.cos(a) * w * 0.5, y + 0.9 * s, z + Math.sin(a) * w * 0.5, 1.2 * s, 2.5 * s, 0.14 * s, -a + Math.PI / 2); }
+    gb.color(C(WHITE)); gb.box(x, y + 4.4 * s, z, w + 0.6 * s, 0.35 * s, w + 0.6 * s, rot);
+    y += 4.75 * s;
+  }
   gb.color(C(WHITE));
   gb.box(x, y - 1, z, 5.2 * s, 4.2 * s + 1, 5.2 * s, rot);
+  // clock faces
+  gb.color(C(brick ? dome : '#2a3038'));
+  for (let i = 0; i < 4; i++) { const a = rot + (i / 4) * Math.PI * 2; gb.prism(x + Math.cos(a) * 2.62 * s, y + 1.9 * s, z + Math.sin(a) * 2.62 * s, 0.001, y + 1.9 * s, 0.001, 3, 0, false); gb.box(x + Math.cos(a) * 2.62 * s, y + 1.1 * s, z + Math.sin(a) * 2.62 * s, 1.5 * s, 1.5 * s, 0.12 * s, -a + Math.PI / 2); }
+  gb.color(C(WHITE));
   gb.prism(x, y + 4.2 * s, z, 2.9 * s, y + 4.7 * s, 2.9 * s, 8, rot + Math.PI / 8, true);
   gb.prism(x, y + 4.7 * s, z, 2.25 * s, y + 9.2 * s, 2.15 * s, 8, rot + Math.PI / 8, true);
   gb.color(C('#2a3038'));
@@ -65,15 +86,15 @@ export function buildLandmarks(world, env, collider, game) {
   const gb = new GeoBuilder();
 
   // ---------- towers, cupolas and steeples
-  const cup = (name, dirX, dirZ, s, dome, frac = 0.5) => {
+  const cup = (name, dirX, dirZ, s, dome, frac = 0.5, brick = false, tiers = 0) => {
     const b = B(name); if (!b) return;
     const [x, z] = dirX === 0 && dirZ === 0 ? [b.cx, b.cz] : spotOn(b, dirX, dirZ, frac);
     const o = obbOf(b);
-    cupola(gb, x, z, b.h, s, dome, o ? Math.atan2(-o.uz, o.ux) : 0);
+    cupola(gb, x, z, b.top ? b.top(x, z) : b.h, s, dome, o ? Math.atan2(-o.uz, o.ux) : 0, brick ? '#' + b.wallColor.getHexString() : null, tiers);
   };
-  cup('Lowell House', 0.25, -1, 1.0, '#3d6fa5');
-  cup('Eliot House', -0.8, 0.6, 1.0, '#5f9c8f');
-  cup('Dunster House', 0.15, 1, 1.05, '#a5283a');
+  cup('Lowell House', 0.25, -1, 0.82, '#2f5f9e', 0.5, true, 1);
+  cup('Eliot House', -0.8, 0.6, 1.0, '#5f9c8f', 0.5, true);
+  cup('Dunster House', 0.15, 1, 1.05, '#b3262f', 0.5, true);
   cup('Baker Library | Bloomberg Center', 0, 0, 0.9, WHITE);
   cup('Harvard Hall', 0, 0, 0.42, WHITE);
   cup('Cabot Hall', 0, 0, 0.5, WHITE);
@@ -88,13 +109,32 @@ export function buildLandmarks(world, env, collider, game) {
     if (b) {
       const o = obbOf(b);
       const sgn = o.uz > 0 ? 1 : -1; // the steeple stands at the end facing Tercentenary Theatre (south)
-      steeple(gb, o.cx + o.ux * sgn * (o.hl - 5), o.cz + o.uz * sgn * (o.hl - 5), b.h, 1.0, '#a8563f', WHITE, Math.atan2(-o.uz, o.ux));
+      const rot = Math.atan2(-o.uz, o.ux), fx = o.ux * sgn, fz = o.uz * sgn, px = -fz, pz = fx;
+      steeple(gb, o.cx + fx * (o.hl - 6), o.cz + fz * (o.hl - 6), b.h + 3, 1.05, '#a8563f', WHITE, rot);
+      // the south portico: four Doric columns under a pediment, on a broad flight of steps
+      const ex = o.cx + fx * o.hl, ez = o.cz + fz * o.hl, W = 17, D = 5.5, ch = b.h - 2.2;
+      gb.color(C(STONE));
+      for (let i = 0; i < 4; i++) gb.box(ex + fx * (D / 2 + i * 0.55), 0, ez + fz * (D / 2 + i * 0.55), D + i * 1.1 + 1, 1.6 - i * 0.4, W + 3 + i * 1.2, rot);
+      gb.color(C('#ddd7ca'));
+      for (let i = 0; i < 4; i++) { const u = -W / 2 + 1.2 + (i / 3) * (W - 2.4); gb.prism(ex + fx * (D - 0.9) + px * u, 1.6, ez + fz * (D - 0.9) + pz * u, 0.75, 1.6 + ch, 0.62, 10, 0, false); gb.box(ex + fx * (D - 0.9) + px * u, 1.6 + ch, ez + fz * (D - 0.9) + pz * u, 1.7, 0.4, 1.7, rot); }
+      gb.color(C('#cfc9bb')); gb.box(ex + fx * D / 2, 2 + ch, ez + fz * D / 2, D + 0.6, 1.3, W + 0.8, rot);
+      // pediment
+      const py = 3.3 + ch, apex = 3.4;
+      const P = (u, f, y) => [ex + fx * f + px * u, y, ez + fz * f + pz * u];
+      const A0 = P(-W / 2 - 0.4, D + 0.3, py), B0 = P(W / 2 + 0.4, D + 0.3, py), T0 = P(0, D + 0.3, py + apex), A1 = P(-W / 2 - 0.4, 0, py), B1 = P(W / 2 + 0.4, 0, py), T1 = P(0, 0, py + apex);
+      gb.color(C('#d6d0c3')); gb.triOut(A0, B0, T0, o.cx, o.cz);
+      gb.color(C(SLATE)); gb.quad(...A0, ...T0, ...T1, ...A1, true); gb.quad(...B0, ...B1, ...T1, ...T0, true);
     }
     const t = B('Memorial Hall Tower');
     if (t) {
       const o = obbOf(t), r = Math.max(o.hl, o.hw) * 1.45, rot = Math.atan2(-o.uz, o.ux) + Math.PI / 4;
-      gb.color(C('#5b3a3a')); gb.prism(t.cx, t.h, t.cz, r, t.h + 9, r * 0.55, 4, rot, false);
-      gb.color(C('#6f9c8b')); gb.prism(t.cx, t.h + 9, t.cz, r * 0.55, t.h + 16, 0.05, 4, rot, false);
+      // steep truncated slate roof in bands, iron cresting on top
+      const bands = ['#33373f', '#6b2a22', '#33373f', '#7f755c', '#33373f', '#6b2a22', '#33373f'];
+      const H = 15, topR = r * 0.42;
+      bands.forEach((c, i) => { const t0 = i / bands.length, t1 = (i + 1) / bands.length; gb.color(C(c)); gb.prism(t.cx, t.h + H * t0, t.cz, r + (topR - r) * t0, t.h + H * t1, r + (topR - r) * t1, 4, rot, i === bands.length - 1); });
+      gb.color(C('#1d1f24'));
+      for (let i = 0; i < 4; i++) { const a = rot + Math.PI / 4 + (i / 4) * Math.PI * 2; gb.box(t.cx + Math.cos(a) * topR * 0.7, t.h + H, t.cz + Math.sin(a) * topR * 0.7, topR * 1.42, 1.1, 0.12, -a + Math.PI / 2); }
+      for (let i = 0; i < 4; i++) { const a = rot + (i / 4) * Math.PI * 2; gb.prism(t.cx + Math.cos(a) * topR, t.h + H, t.cz + Math.sin(a) * topR, 0.12, t.h + H + 3.2, 0.02, 4, 0, false); }
       gb.color(C(STONE));
       for (let i = 0; i < 4; i++) { const a = rot + (i / 4) * Math.PI * 2; gb.prism(t.cx + Math.cos(a) * r, t.h - 2, t.cz + Math.sin(a) * r, 0.9, t.h + 6, 0.05, 4, rot, false); }
     }
@@ -249,6 +289,9 @@ export function buildLandmarks(world, env, collider, game) {
       ribbonMesh(f, [P(-half, -hw), P(half, -hw), P(half, hw), P(-half, hw), P(-half, -hw)], 0.1, 0.085, 0);
       f.color(C('#a51c30'));
       for (const sgn of [-1, 1]) { const a0 = sgn * 50 * yard, a1 = sgn * half; if (Math.abs(a1) - Math.abs(a0) < 2) continue; const q = [P(a0, -hw), P(a1, -hw), P(a1, hw), P(a0, hw)]; f.quad(q[0][0], 0.075, q[0][1], q[1][0], 0.075, q[1][1], q[2][0], 0.075, q[2][1], q[3][0], 0.075, q[3][1], true); }
+      // the block H at midfield
+      const hq = (a0, b0, a1, b1) => { const q = [P(a0, b0), P(a1, b0), P(a1, b1), P(a0, b1)]; f.quad(q[0][0], 0.08, q[0][1], q[1][0], 0.08, q[1][1], q[2][0], 0.08, q[2][1], q[3][0], 0.08, q[3][1], true); };
+      f.color(C('#a51c30')); hq(-4.2, -5, -2.0, 5); hq(2.0, -5, 4.2, 5); hq(-2.0, -1.1, 2.0, 1.1);
       const fm = meshOf(f, false, new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }));
       group.add(fm);
       world.fiftyYard = { x: o.cx, z: o.cz };

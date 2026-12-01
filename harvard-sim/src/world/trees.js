@@ -5,27 +5,56 @@ import { hash01 } from '../shared/geom.js';
 const CHUNK = 300;
 const TRUNK = new THREE.Color('#5d4635');
 
-function deciduousGeo(detail) {
+// A limb from (x0,y0,z0) to (x1,y1,z1) as a tapered prism.
+function limb(gb, a, b, r0, r1, n = 5) {
+  const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
+  let ux = -dz, uz = dx; const ul = Math.hypot(ux, uz) || 1; ux /= ul; uz /= ul; // horizontal perpendicular
+  const l = Math.hypot(dx, dy, dz) || 1;
+  const vx = (dy * uz) / l, vy = (dz * ux - dx * uz) / l, vz = (-dy * ux) / l; // second perpendicular
+  for (let i = 0; i < n; i++) {
+    const t0 = (i / n) * 6.283, t1 = ((i + 1) / n) * 6.283;
+    const P = (t, r, o) => [o[0] + (Math.cos(t) * ux + Math.sin(t) * vx) * r, o[1] + Math.sin(t) * vy * r, o[2] + (Math.cos(t) * uz + Math.sin(t) * vz) * r];
+    const A = P(t0, r0, a), B = P(t1, r0, a), C = P(t1, r1, b), D = P(t0, r1, b);
+    gb.tri(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]); gb.tri(A[0], A[1], A[2], C[0], C[1], C[2], D[0], D[1], D[2]);
+  }
+}
+
+// Broad shade tree (oak, maple): a stout trunk, a few limbs, a wide layered crown about 13 m tall.
+function broadGeo(detail) {
   const gb = new GeoBuilder();
   gb.color(TRUNK);
-  gb.prism(0, 0, 0, 0.26, 3.2, 0.16, 5, 0.3, false);
-  gb.rgb(1, 1, 1);
-  gb.blob(0, 5.1, 0, 2.9, 2.4, 2.9, detail);
-  gb.rgb(0.9, 0.9, 0.9);
-  gb.blob(1.3, 4.2, 0.7, 1.9, 1.6, 1.9, 0);
-  gb.blob(-1.2, 4.5, -0.9, 1.8, 1.5, 1.8, 0);
-  return jitter(gb.geometry(), 0.22);
+  limb(gb, [0, 0, 0], [0.1, 4.6, 0], 0.42, 0.3, 6);
+  limb(gb, [0.1, 4.4, 0], [1.9, 7.4, 0.6], 0.24, 0.12); limb(gb, [0.1, 4.4, 0], [-1.6, 7.6, -1.0], 0.24, 0.12); limb(gb, [0.1, 4.4, 0], [-0.2, 8.2, 1.4], 0.22, 0.1);
+  gb.rgb(1, 1, 1); gb.blob(0, 9.6, 0, 4.3, 3.3, 4.3, detail);
+  gb.rgb(0.9, 0.9, 0.9); gb.blob(2.7, 8.0, 0.9, 2.9, 2.2, 2.9, 0); gb.blob(-2.5, 8.3, -1.4, 2.8, 2.1, 2.8, 0);
+  gb.rgb(0.82, 0.82, 0.82); gb.blob(-0.4, 7.7, 2.5, 2.5, 1.9, 2.5, 0);
+  gb.rgb(1.06, 1.06, 1.06); gb.blob(0.6, 11.6, -0.7, 2.6, 1.9, 2.6, 0);
+  return jitter(gb.geometry(), 0.3);
+}
+// Vase-shaped tree (the Yard's elms and honey locusts): tall bare trunk, limbs arching up and out,
+// crown held high so you can see under it. About 18 m.
+function vaseGeo(detail) {
+  const gb = new GeoBuilder();
+  gb.color(TRUNK);
+  limb(gb, [0, 0, 0], [0, 6.2, 0], 0.4, 0.28, 6);
+  limb(gb, [0, 6.0, 0], [2.6, 11.0, 0.8], 0.22, 0.1); limb(gb, [0, 6.0, 0], [-2.3, 11.2, -1.2], 0.22, 0.1); limb(gb, [0, 6.0, 0], [-0.6, 11.6, 2.2], 0.2, 0.09); limb(gb, [0, 6.0, 0], [0.7, 12.0, -2.2], 0.2, 0.09);
+  gb.rgb(1, 1, 1); gb.blob(0, 14.2, 0, 4.4, 3.0, 4.4, detail);
+  gb.rgb(0.9, 0.9, 0.9); gb.blob(3.3, 12.4, 1.0, 2.8, 2.0, 2.8, 0); gb.blob(-3.0, 12.6, -1.5, 2.7, 2.0, 2.7, 0);
+  gb.rgb(0.83, 0.83, 0.83); gb.blob(-0.8, 12.2, 3.0, 2.5, 1.8, 2.5, 0); gb.blob(1.0, 12.5, -3.0, 2.4, 1.8, 2.4, 0);
+  gb.rgb(1.06, 1.06, 1.06); gb.blob(-0.4, 16.2, 0.5, 2.5, 1.7, 2.5, 0);
+  return jitter(gb.geometry(), 0.3);
 }
 function coniferGeo() {
   const gb = new GeoBuilder();
   gb.color(TRUNK);
-  gb.prism(0, 0, 0, 0.22, 1.6, 0.18, 5, 0, false);
+  gb.prism(0, 0, 0, 0.32, 2.6, 0.26, 5, 0, false);
   gb.rgb(1, 1, 1);
-  gb.prism(0, 1.2, 0, 2.3, 4.2, 0.0, 7, 0.2, false);
+  gb.prism(0, 1.9, 0, 3.4, 6.4, 0.0, 7, 0.2, false);
   gb.rgb(0.92, 0.92, 0.92);
-  gb.prism(0, 3.1, 0, 1.75, 6.0, 0.0, 7, 0.6, false);
+  gb.prism(0, 4.7, 0, 2.7, 9.2, 0.0, 7, 0.6, false);
   gb.rgb(1, 1, 1);
-  gb.prism(0, 4.9, 0, 1.15, 7.6, 0.0, 6, 0.1, false);
+  gb.prism(0, 7.5, 0, 1.8, 11.6, 0.0, 6, 0.1, false);
+  gb.prism(0, 10.0, 0, 1.0, 13.4, 0.0, 6, 0.4, false);
   return gb.geometry();
 }
 // Nudge canopy vertices so the blobs do not read as perfect spheres (same nudge for shared vertices).
@@ -51,38 +80,38 @@ export function buildTrees(world, env, collider, quality) {
       .replace('#include <color_vertex>', '#include <color_vertex>\nif (color.g < 0.6) vColor.rgb = color.rgb;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
-          float sway = smoothstep(2.0, 7.0, position.y);
+          float sway = smoothstep(5.0, 15.0, position.y);
           float ph = instanceMatrix[3].x * 0.35 + instanceMatrix[3].z * 0.27;
-          transformed.x += sin(uTime * 1.25 + ph + position.y * 0.4) * 0.09 * sway;
-          transformed.z += cos(uTime * 1.05 + ph * 1.3) * 0.07 * sway;
+          transformed.x += sin(uTime * 1.1 + ph + position.y * 0.3) * 0.16 * sway;
+          transformed.z += cos(uTime * 0.95 + ph * 1.3) * 0.12 * sway;
         #endif`);
     // dissolve foliage that would otherwise sit between the camera and the player
     sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       float vd = length(vViewPosition);
-      if (vd < 11.0) { float th = fract(dot(floor(gl_FragCoord.xy), vec2(0.7548777, 0.5698403))); if (th > (vd - 3.5) / 7.5) discard; }`);
+      if (vd < 9.0) { float th = fract(dot(floor(gl_FragCoord.xy), vec2(0.7548777, 0.5698403))); if (th > (vd - 2.5) / 6.5) discard; }`);
   };
-  const geoD = deciduousGeo(quality === 'low' ? 0 : 1), geoC = coniferGeo();
+  const lod = quality === 'low' ? 0 : 1;
+  const geos = { b: broadGeo(lod), v: vaseGeo(lod), c: coniferGeo() };
   const { x0, z0 } = world.bounds;
   const chunks = new Map();
   const stride = quality === 'low' ? 2 : 1;
   world.trees.forEach((t, i) => {
-    if (t.kind !== 3) collider.addPost(t.x, t.z, 0.28 * t.size + 0.1, 3);
+    if (t.kind !== 3) collider.addPost(t.x, t.z, 0.34 * t.size + 0.12, 4);
     if (stride > 1 && i % stride && t.kind !== 2) return;
-    const key = `${Math.floor((t.x - x0) / CHUNK)},${Math.floor((t.z - z0) / CHUNK)},${t.kind === 2 ? 'c' : 'd'}`;
+    const g = t.kind === 2 ? 'c' : t.kind === 1 ? 'v' : 'b';
+    const key = `${Math.floor((t.x - x0) / CHUNK)},${Math.floor((t.z - z0) / CHUNK)},${g}`;
     if (!chunks.has(key)) chunks.set(key, []);
     chunks.get(key).push({ t, i });
   });
   const dummy = new THREE.Object3D();
   const meshes = [];
   for (const [key, list] of chunks) {
-    const conifer = key.endsWith('c');
-    const mesh = new THREE.InstancedMesh(conifer ? geoC : geoD, mat, list.length);
+    const g = key.slice(-1), conifer = g === 'c';
+    const mesh = new THREE.InstancedMesh(geos[g], mat, list.length);
     list.forEach(({ t, i }, n) => {
       const h = hash01(i * 3 + 1), h2 = hash01(i * 3 + 2);
-      let sx = t.size, sy = t.size, y = 0;
-      if (t.kind === 1) { sx *= 0.82; sy *= 1.32; }
-      if (t.kind === 3) { sx *= 0.5; sy *= 0.42; y = -1.25 * t.size; }
-      if (t.kind === 2) { sy *= 1.05 + h * 0.3; }
+      let sx = t.size * 0.95, sy = t.size * (0.9 + h2 * 0.25), y = 0;
+      if (t.kind === 3) { sx = t.size * 0.34; sy = t.size * 0.2; y = -1.2 * t.size; }  // shrubs: a crown with the trunk buried
       dummy.position.set(t.x, y, t.z);
       dummy.rotation.set(0, h * Math.PI * 2, 0);
       dummy.scale.set(sx * (0.92 + h2 * 0.16), sy, sx * (0.92 + h * 0.16));
@@ -114,5 +143,10 @@ export function buildTrees(world, env, collider, quality) {
     }
   };
   env.listeners.push(recolor);
-  return { group, meshes };
+  // far trees are hidden: they are lost in the haze anyway and are most of the triangle count
+  const range = quality === 'high' ? 1900 : quality === 'medium' ? 1300 : 700;
+  const cull = (cam) => {
+    for (const m of meshes) { const c = m.boundingSphere.center; m.visible = Math.hypot(c.x - cam.x, c.z - cam.z) - m.boundingSphere.radius < range; }
+  };
+  return { group, meshes, cull };
 }

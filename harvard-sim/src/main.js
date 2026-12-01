@@ -79,7 +79,8 @@ async function boot() {
   const marks = buildLandmarks(world, env, collider, game);
   scene.add(marks.group);
   ui.loading('Planting elms', 0.7); await frame();
-  scene.add(buildTrees(world, env, collider, Q).group);
+  const trees = buildTrees(world, env, collider, Q);
+  scene.add(trees.group);
   ui.loading('Lighting the lamps', 0.8); await frame();
   const props = buildProps(world, env, collider, Q);
   scene.add(props.group);
@@ -359,13 +360,16 @@ async function boot() {
       } else player.updateCamera(dt, player.focus);
     }
 
+    // review camera: game.freeCam = [x, y, z, lookX, lookY, lookZ]
+    if (game.freeCam) { const c = game.freeCam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     shuttles.update(dt, shuttles.riding ? null : player.pos);
     life.update(dt, player.pos, t);
     beacons.update(t);
     particles.update(dt, camera.position);
-    env.follow(game.mode === 'title' ? tmpV.set(camera.position.x - 60, 0, camera.position.z - 40) : player.pos, camera);
+    env.follow(game.freeCam ? tmpV.set(game.freeCam[3], 0, game.freeCam[5]) : game.mode === 'title' ? tmpV.set(camera.position.x - 60, 0, camera.position.z - 40) : player.pos, camera);
     audio.update(dt, game.mode === 'play' ? player.speed : 0);
     ui.update(dt);
+    if (frames % 15 === 0) trees.cull(camera.position);
     if (game.mode === 'play' && frames % 2 === 0) minimap.draw();
     if (game.bigmap.isOpen && frames % 12 === 0) game.bigmap.draw();
   };

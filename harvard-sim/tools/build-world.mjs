@@ -438,6 +438,10 @@ const blocked = makeGrid(X0, Z0, X1, Z1, 1);
 for (const b of buildings) fillRings(blocked, [b.outer, ...b.holes], 1);
 for (const w of water) fillRings(blocked, [w.outer], 1);
 for (const a of areas) if (['pitch', 'parking', 'plaza', 'pool', 'track', 'playground', 'construction', 'sand'].includes(a.k)) fillRings(blocked, [a.outer], 1);
+for (const a of areas) if (['grass', 'park', 'garden'].includes(a.k)) fillRings(blocked, [a.outer], 0); // lawns mapped inside squares
+for (const a of areas) if (['pitch', 'pool', 'track', 'playground', 'sand'].includes(a.k)) fillRings(blocked, [a.outer], 1);
+for (const b of buildings) fillRings(blocked, [b.outer, ...b.holes], 1);
+for (const w of water) fillRings(blocked, [w.outer], 1);
 for (const s of stadiums) fillRings(blocked, [s.r], 1);
 for (const r of roads) strokeLine(blocked, r.p, r.w + 2.4, 1);
 for (const p of paths) strokeLine(blocked, p.p, p.w + 1.6, 1);
@@ -487,10 +491,10 @@ for (const r of roads) {
     }
   }
 }
-const DENSITY = { wood: 40, park: 230, garden: 190, cemetery: 200, grass: 380, scrub: 70 };
+const DENSITY = { wood: 40, park: 220, garden: 190, cemetery: 200, grass: 300, scrub: 70 };
 for (const a of areas) {
   const per = DENSITY[a.k];
-  if (!per || (a.k === 'grass' && a.area < 220)) continue;
+  if (!per || (a.k === 'grass' && a.area < 180)) continue;
   const [bx0, bz0, bx1, bz1] = ringBounds(a.outer);
   const want = Math.round(a.area / per + rand() * 0.8);
   for (let i = 0, placed = 0; i < want * 8 && placed < want; i++) {

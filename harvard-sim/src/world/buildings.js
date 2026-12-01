@@ -26,7 +26,7 @@ const ROOF_COPPER = C('#6f9c8b');
 
 // Buildings that are not red brick.
 const NAMED = {
-  'University Hall': '#d9d5ca', 'Harvard Science Center': '#cbc4b6', 'Smith Campus Center': '#c2bbad', 'William James Hall': '#dcd8ce',
+  'University Hall': '#e4e1d8', 'Harvard Science Center': '#cbc4b6', 'Smith Campus Center': '#c2bbad', 'William James Hall': '#dcd8ce',
   'Mather House': '#b8b0a2', 'Mather House Tower': '#bcb4a6', 'Leverett F Tower': '#cdc5b6', 'Leverett G Tower': '#cdc5b6',
   'Peabody Terrace': '#c9c2b4', 'Carpenter Center': '#c6c0b3', 'Gund Hall': '#c0b9ab', 'Science and Engineering Complex': '#c3c9ce',
   'Northwest Building': '#aebbc2', 'Widener Library': '#b0705a', 'Memorial Hall': '#94412f', 'Memorial Hall Tower': '#94412f',
@@ -84,7 +84,8 @@ class BBuf {
     this.v(ax, y0, az, nx, 0, nz, c, 0, 0, seed, kind, len, H); this.v(bx, y1, bz, nx, 0, nz, c, len, H, seed, kind, len, H); this.v(ax, y1, az, nx, 0, nz, c, 0, H, seed, kind, len, H);
   }
   // Triangle of arbitrary 3D points [x,y,z]; `out` is a direction the normal should agree with.
-  tri(p, q, r, c, seed, kind, ox = 0, oy = 1, oz = 0) {
+  // style >= 0 marks a pitched roof face: v carries the height above `base` (the eaves).
+  tri(p, q, r, c, seed, kind, ox = 0, oy = 1, oz = 0, style = -1, base = 0) {
     let nx = (q[1] - p[1]) * (r[2] - p[2]) - (q[2] - p[2]) * (r[1] - p[1]);
     let ny = (q[2] - p[2]) * (r[0] - p[0]) - (q[0] - p[0]) * (r[2] - p[2]);
     let nz = (q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0]);
@@ -92,9 +93,24 @@ class BBuf {
     const l = Math.hypot(nx, ny, nz);
     if (l < 1e-9) return;
     nx /= l; ny /= l; nz /= l;
-    this.v(p[0], p[1], p[2], nx, ny, nz, c, 0, 0, seed, kind, 0, 0);
-    this.v(q[0], q[1], q[2], nx, ny, nz, c, 0, 0, seed, kind, 0, 0);
-    this.v(r[0], r[1], r[2], nx, ny, nz, c, 0, 0, seed, kind, 0, 0);
+    const f = style >= 0 ? 1 : 0, st = Math.max(0, style);
+    // slope length rather than height, so courses keep their spacing on shallow roofs
+    const k = style >= 0 ? 1 / Math.max(0.25, Math.sqrt(1 - ny * ny)) : 0;
+    this.v(p[0], p[1], p[2], nx, ny, nz, c, 0, (p[1] - base) * k, seed, kind, f, st);
+    this.v(q[0], q[1], q[2], nx, ny, nz, c, 0, (q[1] - base) * k, seed, kind, f, st);
+    this.v(r[0], r[1], r[2], nx, ny, nz, c, 0, (r[1] - base) * k, seed, kind, f, st);
+  }
+  // Upright box (chimneys, parapets). kind 2 = plain masonry.
+  box(x, z, y0, y1, sx, sz, rot, c, seed) {
+    const co = Math.cos(rot), si = Math.sin(rot), hx = sx / 2, hz = sz / 2;
+    const P = (lx, lz) => [x + lx * co + lz * si, z - lx * si + lz * co];
+    const q = [P(-hx, -hz), P(hx, -hz), P(hx, hz), P(-hx, hz)];
+    for (let i = 0; i < 4; i++) {
+      const a = q[i], b = q[(i + 1) % 4], mx = (a[0] + b[0]) / 2 - x, mz = (a[1] + b[1]) / 2 - z, l = Math.hypot(mx, mz) || 1;
+      this.wall(a[0], a[1], b[0], b[1], y0, y1, mx / l, mz / l, c, seed, 2);
+    }
+    this.tri([q[0][0], y1, q[0][1]], [q[1][0], y1, q[1][1]], [q[2][0], y1, q[2][1]], c, seed, 2);
+    this.tri([q[0][0], y1, q[0][1]], [q[2][0], y1, q[2][1]], [q[3][0], y1, q[3][1]], c, seed, 2);
   }
   geometry() {
     const g = new THREE.BufferGeometry();
@@ -124,6 +140,40 @@ function clipHalf(ring, cx, cz, nx, nz, sign) {
 
 const PITCHED = new Set(['gabled', 'hipped', 'mansard', 'gambrel', 'quadruple_saltbox', 'double_saltbox', 'saltbox', 'half-hipped', 'skillion', 'many', 'pyramidal', 'side_hipped']);
 
+// Harvard buildings that really do have flat roofs (modern, or built that way).
+const FLAT = new Set(['Harvard Science Center', 'Smith Campus Center', 'William James Hall', 'Mather House', 'Mather House Tower', 'Leverett F Tower', 'Leverett G Tower',
+  'Peabody Terrace', 'Carpenter Center', 'Gund Hall', 'Science and Engineering Complex', 'Northwest Building', 'New Quincy', 'Currier House', 'Tata Hall', 'Klarman Hall',
+  'One Western Avenue', 'Blodgett Pool', 'Bright-Landry Hockey Center', 'Gordon Indoor Track', 'Hilles Library', 'Harvard Innovation Lab, Batten Hall', 'Lamont Library',
+  'Widener Library', 'Harvard Art Museums', 'Canaday Hall AB', 'Canaday Hall CD', 'Canaday Hall EFG', 'Loeb Drama Center', 'Pound Hall', 'Gutman Library', 'Larsen Hall',
+  'DoubleTree', 'Wasserstein Hall', 'Langdell Hall', 'Hauser Hall', 'Biological Laboratories', 'Maxwell-Dworkin Building', 'Malkin Athletic Center', 'Harvard Coop',
+  'Lavietes Basketball Pavillion', 'Murr Center', 'Shad Hall', 'CGIS North Knafel Building', 'CGIS South Building', 'Pusey Library', 'Houghton Library', 'Littauer Center',
+  'Taubman Building', 'Belfer Building', 'Rubenstein Building', 'Wexner Building', 'Spangler Center', 'Mallinckrodt Hall', 'Conant Chemistry Lab', 'Converse Chemistry Lab',
+  'Engineering Sciences Lab', 'Laboratory for Integrated Science and Engineering', 'Sherman Fairchild Biochemistry Building', 'Museum of Comparative Zoology Laboratories',
+  'Harvard Square Parking Garage', 'Broadway Garage', 'Soldiers Field Park Garage', 'Holyoke Center', 'Memorial Hall Tower']);
+const STEEP_BANDED = new Set(['Memorial Hall', 'Annenberg Hall']);
+
+// Decide what kind of roof a footprint gets.
+function roofPlan(b) {
+  if (b.minH > 0 || b.cat === 'roof' || b.cat === 'parking' || FLAT.has(b.name)) return { kind: 'flat' };
+  let shape = b.roof;
+  const banded = STEEP_BANDED.has(b.name);
+  if (b.name === 'Memorial Church' || banded) shape = 'gabled';
+  // Old Harvard brick almost always carries a slate roof even where the map does not say so.
+  if (!shape && b.hv && b.cat === 'uni' && b.area > 140 && b.area < 9500 && b.h < 26) shape = 'hipped';
+  if (!PITCHED.has(shape)) return { kind: 'flat' };
+  const obb = obbOf(b);
+  if (!obb || obb.hw < 1.2) return { kind: 'flat' };
+  const fill = b.area / (4 * obb.hl * obb.hw);
+  const chimneys = b.cat === 'res' || b.cat === 'apt' || (b.hv && b.cat === 'uni');
+  if (banded && !b.holes.length) return { kind: 'box', shape: 'gabled', obb, style: 1, chimneys: false };
+  if (!b.holes.length && obb.hw < 14 && (fill > 0.62 || b.area < 320)) {
+    const s = shape === 'pyramidal' ? 'pyramidal' : (shape === 'hipped' || shape === 'mansard' || shape === 'half-hipped') && fill > 0.8 ? 'hipped' : 'gabled';
+    return { kind: 'box', shape: s, obb, style: 0, chimneys };
+  }
+  if (b.area > 180) return { kind: 'skirt', w: Math.min(3.4, Math.max(1.6, Math.sqrt(b.area) * 0.06)), rise: Math.min(3.4, Math.max(1.8, Math.sqrt(b.area) * 0.055)) };
+  return { kind: 'flat' };
+}
+
 function emitBuilding(B, b) {
   const wallC = pickWall(b);
   const seed = Math.floor(hash01(b.i * 31 + 7) * 60);
@@ -143,26 +193,29 @@ function emitBuilding(B, b) {
     }
   }
 
-  const obb = PITCHED.has(b.roof) && !b.holes.length && b.minH === 0 ? obbOf(b) : null;
+  // ---- roof
+  const plan = roofPlan(b);
+  const chim = wallC.clone().multiplyScalar(0.82);
   let rise = null;
-  if (obb && obb.hw > 1.2 && obb.hw < 14) {
-    const roofC = pickRoof(b, true);
+  if (plan.kind === 'box') {
+    const obb = plan.obb, roofC = pickRoof(b, true), style = plan.style;
     const { cx, cz, ux, uz, hl, hw } = obb;
-    const nx = -uz, nz = ux;
-    const fill = b.area / (4 * hl * hw);
-    if (b.roof === 'pyramidal' || (b.roof === 'hipped' && fill > 0.8)) {
-      const rh = b.roofH || Math.min(5, Math.max(1.5, hw * (b.roof === 'pyramidal' ? 1.1 : 0.62)));
-      const e = 0.25; // eave overhang
+    const nx = -uz, nz = ux, rot = Math.atan2(-uz, ux);
+    if (plan.shape === 'pyramidal' || plan.shape === 'hipped') {
+      const rh = b.roofH || Math.min(5.5, Math.max(1.5, hw * (plan.shape === 'pyramidal' ? 1.1 : 0.62)));
+      const e = 0.3; // eave overhang
       const corner = (sa, sb) => [cx + ux * (hl + e) * sa + nx * (hw + e) * sb, y1, cz + uz * (hl + e) * sa + nz * (hw + e) * sb];
       const r = Math.max(0, hl - hw);
       const R0 = [cx - ux * r, y1 + rh, cz - uz * r], R1 = [cx + ux * r, y1 + rh, cz + uz * r];
       const c00 = corner(-1, -1), c10 = corner(1, -1), c11 = corner(1, 1), c01 = corner(-1, 1);
-      B.tri(c00, c10, R1, roofC, seed, 1); B.tri(c00, R1, R0, roofC, seed, 1);
-      B.tri(c11, c01, R0, roofC, seed, 1); B.tri(c11, R0, R1, roofC, seed, 1);
-      B.tri(c01, c00, R0, roofC, seed, 1); B.tri(c10, c11, R1, roofC, seed, 1);
+      for (const [p, q, r3] of [[c00, c10, R1], [c00, R1, R0], [c11, c01, R0], [c11, R0, R1], [c01, c00, R0], [c10, c11, R1]]) B.tri(p, q, r3, roofC, seed, 1, 0, 1, 0, style, y1);
       rise = (x, z) => rh * Math.max(0, Math.min(1 - Math.abs((x - cx) * nx + (z - cz) * nz) / hw, (hl - Math.abs((x - cx) * ux + (z - cz) * uz)) / hw));
+      if (plan.chimneys) for (const sa of r > 4 ? [-1, 1] : [hash01(b.i) < 0.5 ? -1 : 1]) {
+        const a = sa * Math.max(0, r - 1), big = b.hv || b.area > 300;
+        B.box(cx + ux * a + nx * hw * 0.25 * sa, cz + uz * a + nz * hw * 0.25 * sa, y1 + rh * 0.45, y1 + rh + (big ? 1.9 : 1.1), big ? 1.5 : 0.75, big ? 1.0 : 0.75, rot, chim, seed);
+      }
     } else {
-      const rh = b.roofH || Math.min(5.5, Math.max(1.6, hw * 0.72));
+      const rh = b.roofH || (style === 1 ? Math.min(13, hw * 0.85) : Math.min(5.5, Math.max(1.6, hw * 0.72)));
       rise = (x, z) => rh * Math.max(0, 1 - Math.abs((x - cx) * nx + (z - cz) * nz) / hw);
       const s = ringArea(b.ring) > 0 ? 1 : -1;
       for (const sign of [1, -1]) {
@@ -171,7 +224,7 @@ function emitBuilding(B, b) {
         const { pts, idx } = triangulate(half, null);
         for (let i = 0; i < idx.length; i += 3) {
           const p = pts[idx[i]], q = pts[idx[i + 1]], r = pts[idx[i + 2]];
-          B.tri([p[0], y1 + rise(p[0], p[1]), p[1]], [q[0], y1 + rise(q[0], q[1]), q[1]], [r[0], y1 + rise(r[0], r[1]), r[1]], roofC, seed, 1);
+          B.tri([p[0], y1 + rise(p[0], p[1]), p[1]], [q[0], y1 + rise(q[0], q[1]), q[1]], [r[0], y1 + rise(r[0], r[1]), r[1]], roofC, seed, 1, 0, 1, 0, style, y1);
         }
         for (let i = 0, n = half.length; i < n; i++) {
           const p = half[i], q = half[(i + 1) % n];
@@ -186,7 +239,70 @@ function emitBuilding(B, b) {
           B.tri(P0, Q1, P1, wallC, seed, 2, ox, 0, oz);
         }
       }
+      if (plan.chimneys) {
+        const big = b.hv || b.area > 300, n = big && hl > 14 ? 2 : 1;
+        for (let k = 0; k < n; k++) {
+          const a = n === 2 ? (k ? 1 : -1) * (hl - 2.2) : (hash01(b.i * 3) - 0.5) * hl * 1.1;
+          B.box(cx + ux * a, cz + uz * a, y1 + rh * 0.5, y1 + rh + (big ? 1.8 : 1.0), big ? 1.5 : 0.7, big ? 1.0 : 0.7, rot, chim, seed);
+        }
+      }
     }
+  } else if (plan.kind === 'skirt') {
+    // Sloped edge all the way round with a flat deck on top: reads as a hipped slate roof on
+    // courtyard Houses and other footprints too irregular for a single ridge.
+    const roofC = pickRoof(b, true), w = plan.w, rh = plan.rise;
+    const inset = (ring, toSolid) => {
+      const n = ring.length, s = (ringArea(ring) > 0 ? 1 : -1) * toSolid, out = [];
+      for (let i = 0; i < n; i++) {
+        const a = ring[(i + n - 1) % n], c = ring[i], d = ring[(i + 1) % n];
+        let d0x = c[0] - a[0], d0z = c[1] - a[1], d1x = d[0] - c[0], d1z = d[1] - c[1];
+        const l0 = Math.hypot(d0x, d0z) || 1, l1 = Math.hypot(d1x, d1z) || 1;
+        d0x /= l0; d0z /= l0; d1x /= l1; d1z /= l1;
+        const n0x = -d0z * s, n0z = d0x * s, n1x = -d1z * s, n1z = d1x * s; // inward normals
+        let mx = n0x + n1x, mz = n0z + n1z; const ml = Math.hypot(mx, mz);
+        if (ml < 1e-4) { mx = n0x; mz = n0z; } else { mx /= ml; mz /= ml; }
+        const k = Math.min(2.2, 1 / Math.max(0.3, mx * n0x + mz * n0z));
+        out.push([c[0] + mx * w * k, c[1] + mz * w * k]);
+      }
+      return out;
+    };
+    const top = inset(b.ring, -1), topHoles = b.holes.map((h) => inset(h, 1));
+    const rings = [[b.ring, top], ...b.holes.map((h, i) => [h, topHoles[i]])];
+    for (const [lo, hi] of rings) for (let i = 0, n = lo.length; i < n; i++) {
+      const j = (i + 1) % n;
+      const A = [lo[i][0], y1, lo[i][1]], Bq = [lo[j][0], y1, lo[j][1]], C2 = [hi[j][0], y1 + rh, hi[j][1]], D = [hi[i][0], y1 + rh, hi[i][1]];
+      B.tri(A, Bq, C2, roofC, seed, 1, 0, 1, 0, 0, y1); B.tri(A, C2, D, roofC, seed, 1, 0, 1, 0, 0, y1);
+    }
+    const deck = roofC.clone().multiplyScalar(0.8);
+    const { pts, idx } = triangulate(top, topHoles);
+    for (let i = 0; i < idx.length; i += 3) {
+      const p = pts[idx[i]], q = pts[idx[i + 1]], r = pts[idx[i + 2]];
+      B.tri([p[0], y1 + rh, p[1]], [q[0], y1 + rh, q[1]], [r[0], y1 + rh, r[1]], deck, seed, 1);
+    }
+    // dormer windows along the longer runs of Harvard roofs
+    if (b.hv && rh > 2) {
+      const white = new THREE.Color('#dedad0'), glass = new THREE.Color('#1c2a3a');
+      for (let i = 0, n = b.ring.length; i < n; i++) {
+        const p = b.ring[i], q = b.ring[(i + 1) % n], t0 = top[i], t1 = top[(i + 1) % n];
+        const l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (l < 9) continue;
+        const k = Math.floor(l / 5.2), rot = Math.atan2(-(q[1] - p[1]), q[0] - p[0]);
+        for (let j = 0; j < k; j++) {
+          const f = (j + 0.5) / k;
+          const ox = p[0] + (q[0] - p[0]) * f, oz = p[1] + (q[1] - p[1]) * f, ix = t0[0] + (t1[0] - t0[0]) * f, iz = t0[1] + (t1[1] - t0[1]) * f;
+          B.box(ox + (ix - ox) * 0.62, oz + (iz - oz) * 0.62, y1 + rh * 0.3, y1 + rh * 0.3 + 1.5, 1.3, w * 0.75, rot, white, seed);
+          B.box(ox + (ix - ox) * 0.3, oz + (iz - oz) * 0.3, y1 + rh * 0.3 + 0.3, y1 + rh * 0.3 + 1.25, 0.8, 0.12, rot, glass, seed);
+        }
+      }
+    }
+    // chimneys spaced round the roof line
+    let acc = 14;
+    for (let i = 0, n = top.length; i < n; i++) {
+      const p = top[i], q = top[(i + 1) % n], l = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      acc += l;
+      if (l > 7 && acc > 26) { acc = 0; B.box((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, y1 + rh * 0.6, y1 + rh + 2.1, 1.6, 1.0, Math.atan2(-(q[1] - p[1]), q[0] - p[0]), chim, seed); }
+    }
+    rise = () => rh;
   } else {
     const roofC = b.cat === 'roof' ? wallC : pickRoof(b, false);
     const { pts, idx } = triangulate(b.ring, b.holes);
@@ -242,10 +358,40 @@ export function makeBuildingMaterial(env) {
           diffuseColor.rgb = mix(diffuseColor.rgb, glass, win);
           diffuseColor.rgb = mix(diffuseColor.rgb, trimC, win * clamp(bars, 0.0, 1.0) * 0.8 * fade);
           litWin = win * step(1.0 - uNight * 0.5, h) * (1.0 - clamp(bars, 0.0, 1.0) * 0.6);
+          // front door in the middle bay of longer walls
+          float bay = floor(nx * 0.5);
+          if (vDim.x > 9.0 && id.y < 0.5 && abs(id.x - bay) < 0.5) {
+            vec2 dlo = vec2(0.3, 0.0), dhi = vec2(0.7, 0.74);
+            vec2 da = smoothstep(dlo - fw, dlo + fw, vec2(f.x, f.y + 0.02)) * (1.0 - smoothstep(dhi - fw, dhi + fw, f));
+            vec2 dlo2 = dlo - vec2(0.07, 0.1), dhi2 = dhi + vec2(0.07, 0.06);
+            vec2 db = smoothstep(dlo2 - fw, dlo2 + fw, vec2(f.x, f.y + 0.2)) * (1.0 - smoothstep(dhi2 - fw, dhi2 + fw, f));
+            vec3 doorC = h < 0.33 ? vec3(0.03, 0.09, 0.06) : h < 0.66 ? vec3(0.05, 0.05, 0.06) : vec3(0.2, 0.04, 0.05);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.84, 0.78), db.x * db.y * fade);
+            diffuseColor.rgb = mix(diffuseColor.rgb, doorC, da.x * da.y * fade);
+            litWin *= 1.0 - db.x * db.y;
+          }
+          // masonry courses up close, a lighter cornice, and a granite base
+          float course = fract(vInfo.y / 0.3);
+          float cfw = fwidth(vInfo.y / 0.3);
+          float mortar = (1.0 - smoothstep(0.0, 0.1 + cfw, course)) * (1.0 - smoothstep(0.15, 0.5, cfw)) * (1.0 - win);
+          diffuseColor.rgb *= 1.0 - 0.1 * mortar;
           float top = smoothstep(vDim.y - 0.7, vDim.y - 0.6, vInfo.y);
           diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.25 + 0.06, top * (1.0 - win));
-          diffuseColor.rgb *= 1.0 - 0.22 * (1.0 - smoothstep(0.45, 0.55, vInfo.y));
+          float base = 1.0 - smoothstep(0.7, 0.78, vInfo.y);
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.5, 0.49, 0.47), base * 0.85);
         } else if (vInfo.w < 1.5) {
+          if (vDim.x > 0.5) {
+            float rfw = fwidth(vInfo.y / 0.45);
+            float row = fract(vInfo.y / 0.45);
+            float line = (1.0 - smoothstep(0.0, 0.14 + rfw, row)) * (1.0 - smoothstep(0.2, 0.6, rfw));
+            if (vDim.y > 0.5) {
+              // Memorial Hall's polychrome slate: grey, red and buff bands
+              float band = mod(floor(vInfo.y / 1.25), 4.0);
+              vec3 bc = band < 0.5 ? vec3(0.2, 0.22, 0.27) : band < 1.5 ? vec3(0.42, 0.16, 0.13) : band < 2.5 ? vec3(0.2, 0.22, 0.27) : vec3(0.5, 0.46, 0.36);
+              diffuseColor.rgb = bc;
+            }
+            diffuseColor.rgb *= 1.0 - 0.2 * line;
+          }
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.93, 0.97), uSnow * smoothstep(0.2, 0.5, vUp) * 0.92);
         }`)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += vec3(1.0, 0.72, 0.36) * litWin * (0.75 + 0.35 * fract(floor(vInfo.z + 0.5) * 0.37));');

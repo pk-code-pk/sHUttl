@@ -4,13 +4,13 @@ import { lineLength, pointAlong, ringArea } from '../shared/geom.js';
 
 const LEVEL = {
   park: 0.015, wood: 0.02, grass: 0.03, cemetery: 0.03, garden: 0.035, parking: 0.04, playground: 0.045, sand: 0.045,
-  construction: 0.04, track: 0.05, pitch: 0.055, flowerbed: 0.06, plaza: 0.065, pool: 0.07,
+  construction: 0.04, track: 0.05, pitch: 0.055, flowerbed: 0.06, plaza: 0.01, pool: 0.07,
   service: 0.08, road: 0.095, marking: 0.115, path: 0.125, stripe: 0.14,
 };
 const FIXED = {
-  parking: '#55575c', playground: '#c9a56a', sand: '#d8c698', construction: '#a38e6b', track: '#b4543b', plaza: '#bbb09d',
-  pool: '#4fb1d8', service: '#4e5055', road: '#3d3f45', sidewalk: '#9c8573', footway: '#b8ab95', cycleway: '#7a8478',
-  pedestrian: '#b9ad9a', steps: '#c7bfb0', path: '#a8987c', stripe: '#e9e7e0', yellow: '#d9b23c',
+  parking: '#55575c', playground: '#c9a56a', sand: '#d8c698', construction: '#a38e6b', track: '#b4543b', plaza: '#a5a29b',
+  pool: '#4fb1d8', service: '#4e5055', road: '#3d3f45', sidewalk: '#a08878', footway: '#8f8d89', cycleway: '#7d807c',
+  pedestrian: '#a09d97', steps: '#b3aea4', path: '#9a917f', stripe: '#e9e7e0', yellow: '#d9b23c',
   court: '#3c7b6c', hardcourt: '#7f8388',
 };
 
