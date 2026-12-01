@@ -84,7 +84,7 @@ const SKY_FRAG = `
 
 export function createEnv(scene, renderer) {
   const env = {
-    uniforms: { uNight: { value: 0 }, uSnow: { value: 0 }, uTime: { value: 0 } },
+    uniforms: { uNight: { value: 0 }, uSnow: { value: 0 }, uTime: { value: 0 }, uDissolve: { value: 1 } },
     season: 'autumn', time: 'day', S: SEASONS.autumn, T: TIMES.day,
     seasonal: {},   // name -> material whose colour tracks the season
     listeners: [],

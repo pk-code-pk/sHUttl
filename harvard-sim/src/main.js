@@ -399,6 +399,7 @@ async function boot() {
     }
 
     // review camera: game.freeCam = [x, y, z, lookX, lookY, lookZ]
+    env.uniforms.uDissolve.value = game.freeCam || game.cinematic ? 0 : 1;
     if (game.freeCam) { const c = game.freeCam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     shuttles.update(dt, shuttles.riding ? null : player.pos);
     life.update(dt, player.pos, t);

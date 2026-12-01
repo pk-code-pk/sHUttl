@@ -15,6 +15,7 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.json': 'applic
 function film(endUrl) {
   const g = window.__game, p = g.player, inp = g.input, W = g.world, N = g.night;
   g.renderer.setAnimationLoop(null);
+  g.cinematic = true; // no see-through foliage in recorded footage
   const css = document.createElement('style');
   css.textContent = `#toast, #keys, #keys-hero, #prompt, #hint { display: none !important; }
     #cap { position: fixed; left: 0; right: 0; bottom: 54px; text-align: center; font: 500 34px/1.2 Cinzel, Georgia, serif; letter-spacing: 0.06em; color: #f5eddf; text-shadow: 0 2px 18px rgba(0,0,0,.85), 0 0 3px rgba(0,0,0,.7); z-index: 60; }

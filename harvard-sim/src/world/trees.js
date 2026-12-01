@@ -19,30 +19,29 @@ function limb(gb, a, b, r0, r1, n = 5) {
   }
 }
 
-// Broad shade tree (oak, maple): a stout trunk, a few limbs, a wide layered crown about 13 m tall.
-function broadGeo(detail) {
+// Broad shade tree (oak, maple): a stout trunk whose limbs disappear into one wide, soft crown.
+// About 13 m tall. `lobes` is the detail of the side masses.
+function broadGeo(detail, lobes) {
   const gb = new GeoBuilder();
   gb.color(TRUNK);
-  limb(gb, [0, 0, 0], [0.1, 4.6, 0], 0.42, 0.3, 6);
-  limb(gb, [0.1, 4.4, 0], [1.9, 7.4, 0.6], 0.24, 0.12); limb(gb, [0.1, 4.4, 0], [-1.6, 7.6, -1.0], 0.24, 0.12); limb(gb, [0.1, 4.4, 0], [-0.2, 8.2, 1.4], 0.22, 0.1);
-  gb.rgb(1, 1, 1); gb.blob(0, 9.6, 0, 4.3, 3.3, 4.3, detail);
-  gb.rgb(0.9, 0.9, 0.9); gb.blob(2.7, 8.0, 0.9, 2.9, 2.2, 2.9, 0); gb.blob(-2.5, 8.3, -1.4, 2.8, 2.1, 2.8, 0);
-  gb.rgb(0.82, 0.82, 0.82); gb.blob(-0.4, 7.7, 2.5, 2.5, 1.9, 2.5, 0);
-  gb.rgb(1.06, 1.06, 1.06); gb.blob(0.6, 11.6, -0.7, 2.6, 1.9, 2.6, 0);
-  return jitter(gb.geometry(), 0.3);
+  limb(gb, [0, 0, 0], [0.1, 5.4, 0], 0.42, 0.3, 6);
+  limb(gb, [0.1, 5.0, 0], [1.6, 8.2, 0.5], 0.24, 0.12); limb(gb, [0.1, 5.0, 0], [-1.4, 8.4, -0.9], 0.24, 0.12); limb(gb, [0.1, 5.0, 0], [-0.2, 8.8, 1.2], 0.22, 0.1);
+  gb.rgb(1, 1, 1); gb.blob(0, 9.7, 0, 4.5, 3.5, 4.5, detail, true);
+  gb.rgb(0.9, 0.9, 0.9); gb.blob(2.5, 8.8, 0.8, 3.1, 2.5, 3.1, lobes, true); gb.blob(-2.4, 9.0, -1.2, 3.0, 2.4, 3.0, lobes, true);
+  gb.rgb(1.05, 1.05, 1.05); gb.blob(0.4, 11.7, -0.5, 2.9, 2.2, 2.9, lobes, true);
+  return jitter(gb.geometry(), 0.2);
 }
-// Vase-shaped tree (the Yard's elms and honey locusts): tall bare trunk, limbs arching up and out,
-// crown held high so you can see under it. About 18 m.
-function vaseGeo(detail) {
+// Vase-shaped tree (the Yard's elms and honey locusts): tall bare trunk, limbs arching up into a
+// crown held high so you can see under it. About 17 m.
+function vaseGeo(detail, lobes) {
   const gb = new GeoBuilder();
   gb.color(TRUNK);
-  limb(gb, [0, 0, 0], [0, 6.2, 0], 0.4, 0.28, 6);
-  limb(gb, [0, 6.0, 0], [2.6, 11.0, 0.8], 0.22, 0.1); limb(gb, [0, 6.0, 0], [-2.3, 11.2, -1.2], 0.22, 0.1); limb(gb, [0, 6.0, 0], [-0.6, 11.6, 2.2], 0.2, 0.09); limb(gb, [0, 6.0, 0], [0.7, 12.0, -2.2], 0.2, 0.09);
-  gb.rgb(1, 1, 1); gb.blob(0, 14.2, 0, 4.4, 3.0, 4.4, detail);
-  gb.rgb(0.9, 0.9, 0.9); gb.blob(3.3, 12.4, 1.0, 2.8, 2.0, 2.8, 0); gb.blob(-3.0, 12.6, -1.5, 2.7, 2.0, 2.7, 0);
-  gb.rgb(0.83, 0.83, 0.83); gb.blob(-0.8, 12.2, 3.0, 2.5, 1.8, 2.5, 0); gb.blob(1.0, 12.5, -3.0, 2.4, 1.8, 2.4, 0);
-  gb.rgb(1.06, 1.06, 1.06); gb.blob(-0.4, 16.2, 0.5, 2.5, 1.7, 2.5, 0);
-  return jitter(gb.geometry(), 0.3);
+  limb(gb, [0, 0, 0], [0, 6.6, 0], 0.4, 0.28, 6);
+  limb(gb, [0, 6.2, 0], [2.2, 10.8, 0.7], 0.22, 0.1); limb(gb, [0, 6.2, 0], [-2.0, 11.0, -1.0], 0.22, 0.1); limb(gb, [0, 6.2, 0], [-0.5, 11.3, 1.9], 0.2, 0.09); limb(gb, [0, 6.2, 0], [0.6, 11.5, -1.9], 0.2, 0.09);
+  gb.rgb(1, 1, 1); gb.blob(0, 13.3, 0, 4.7, 3.6, 4.7, detail, true);
+  gb.rgb(0.9, 0.9, 0.9); gb.blob(2.8, 12.2, 0.9, 3.1, 2.4, 3.1, lobes, true); gb.blob(-2.6, 12.4, -1.3, 3.0, 2.4, 3.0, lobes, true);
+  gb.rgb(1.05, 1.05, 1.05); gb.blob(0, 15.3, 0.3, 3.0, 2.1, 3.0, lobes, true);
+  return jitter(gb.geometry(), 0.2);
 }
 function coniferGeo() {
   const gb = new GeoBuilder();
@@ -65,16 +64,16 @@ function jitter(g, amt) {
     const k = Math.round(p[i] * 31) * 7 + Math.round(p[i + 1] * 31) * 13 + Math.round(p[i + 2] * 31) * 17;
     p[i] += (hash01(k) - 0.5) * amt * 2; p[i + 1] += (hash01(k + 1) - 0.5) * amt * 1.4; p[i + 2] += (hash01(k + 2) - 0.5) * amt * 2;
   }
-  g.computeVertexNormals();
   return g;
 }
 
 export function buildTrees(world, env, collider, quality) {
   const group = new THREE.Group();
   group.name = 'trees';
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, flatShading: true });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = env.uniforms.uTime;
+    sh.uniforms.uDissolve = env.uniforms.uDissolve;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
       .replace('#include <color_vertex>', '#include <color_vertex>\nif (color.g < 0.6) vColor.rgb = color.rgb;')
@@ -86,12 +85,13 @@ export function buildTrees(world, env, collider, quality) {
           transformed.z += cos(uTime * 0.95 + ph * 1.3) * 0.12 * sway;
         #endif`);
     // dissolve foliage that would otherwise sit between the camera and the player
-    sh.fragmentShader = sh.fragmentShader.replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDissolve;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       float vd = length(vViewPosition);
-      if (vd < 9.0) { float th = fract(dot(floor(gl_FragCoord.xy), vec2(0.7548777, 0.5698403))); if (th > (vd - 2.5) / 6.5) discard; }`);
+      if (uDissolve > 0.5 && vd < 6.5) { float th = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (th > (vd - 2.0) / 4.5) discard; }`);
   };
   const lod = quality === 'low' ? 0 : 1;
-  const geos = { b: broadGeo(lod), v: vaseGeo(lod), c: coniferGeo() };
+  const lobes = quality === 'high' ? 1 : 0;
+  const geos = { b: broadGeo(lod, lobes), v: vaseGeo(lod, lobes), c: coniferGeo() };
   const { x0, z0 } = world.bounds;
   const chunks = new Map();
   const stride = quality === 'low' ? 2 : 1;
@@ -160,7 +160,7 @@ export function buildTrees(world, env, collider, quality) {
         if (conifer) col.copy(con).multiplyScalar(0.85 + hash01(i) * 0.3);
         else {
           col.copy(pal[Math.floor(hash01(i * 11 + 5) * pal.length) % pal.length]).multiplyScalar(0.86 + hash01(i * 17) * 0.28);
-          if (t.kind === 3 && !S.snow) col.lerp(con, 0.55);
+          if (t.kind === 3 && !S.snow) col.lerp(con, 0.85);
         }
         if (conifer && S.snow) col.lerp(new THREE.Color('#dfe6ea'), 0.35);
         mesh.setColorAt(n, col);

@@ -101,9 +101,17 @@ export class GeoBuilder {
     else this.tri(A[0], A[1], A[2], B[0], B[1], B[2], C[0], C[1], C[2]);
   }
   // Squashed low-poly sphere.
-  blob(x, y, z, rx, ry, rz, detail = 1) {
+  blob(x, y, z, rx, ry, rz, detail = 1, smooth = false) {
     const g = new THREE.IcosahedronGeometry(1, detail).toNonIndexed();
     const p = g.attributes.position.array;
+    if (smooth) {
+      for (let i = 0; i < p.length; i += 3) {
+        let nx = p[i] / rx, ny = p[i + 1] / ry, nz = p[i + 2] / rz; const l = Math.hypot(nx, ny, nz) || 1;
+        this.v(x + p[i] * rx, y + p[i + 1] * ry, z + p[i + 2] * rz, nx / l, ny / l, nz / l);
+      }
+      g.dispose();
+      return;
+    }
     for (let i = 0; i < p.length; i += 9) {
       this.tri(x + p[i] * rx, y + p[i + 1] * ry, z + p[i + 2] * rz, x + p[i + 3] * rx, y + p[i + 4] * ry, z + p[i + 5] * rz,
         x + p[i + 6] * rx, y + p[i + 7] * ry, z + p[i + 8] * rz);
