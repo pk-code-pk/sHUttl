@@ -90,7 +90,7 @@ function film(endUrl) {
   await page.addInitScript(() => { try { localStorage.setItem('harvard-sim-v1', JSON.stringify({ quality: 'high', time: 'day', season: 'autumn', muted: true, fun: true, discovered: ['john-harvard', 'university-hall', 'mass-hall', 'harvard-hall', 'johnston-gate', 'memorial-church', 'widener', 'sever', 'science-center', 'memorial-hall', 'lowell', 'eliot', 'dunster', 'william-james', 'stadium', 'weeks'] })); } catch {} });
   await page.goto(`http://localhost:${srv.address().port}/`);
   await page.waitForFunction(() => window.__game && window.__game.mode === 'title', null, { timeout: 180000 });
-  await page.click('#btn-play');
+  await page.click('#btn-play', { timeout: 300000 });
   await page.evaluate(() => document.fonts.ready);
   const counts = await page.evaluate(film, process.env.END_URL || '');
   let n = 0; const t0 = Date.now();
