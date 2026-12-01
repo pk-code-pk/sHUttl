@@ -183,6 +183,33 @@ export class Collider {
     return hit;
   }
 
+  // Nearest tree trunk (or other thick post) along a ray, so the camera can stay in front of it.
+  raycastPosts(ox, oz, dx, dz, maxD, heightAt) {
+    const P = this.posts;
+    let best = maxD;
+    const seen = new Set(), step = this.cell * 0.5;
+    for (let d = 0; d <= maxD + step; d += step) {
+      for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const k = this._cj(oz + dz * d + b * 1.5) * this.w + this._ci(ox + dx * d + a * 1.5);
+        if (seen.has(k)) continue;
+        seen.add(k);
+        const list = this.postCells[k];
+        if (!list) continue;
+        for (let q = 0; q < list.length; q++) {
+          const o = list[q] * 4, r = P[o + 2];
+          if (r < 0.2) continue;                       // lamp posts and the like are too thin to matter
+          const t = (P[o] - ox) * dx + (P[o + 1] - oz) * dz;
+          if (t < 0.6 || t >= best) continue;
+          const px = ox + dx * t - P[o], pz = oz + dz * t - P[o + 1];
+          if (px * px + pz * pz > (r + 0.3) * (r + 0.3)) continue;
+          if (heightAt && heightAt(t) > P[o + 3] + 3) continue;
+          best = t - r;
+        }
+      }
+    }
+    return best;
+  }
+
   // Nearest wall hit along a ray on the ground plane. heightAt(t) gives the ray's height at
   // distance t so that walls lower than the ray are ignored. Returns distance or maxD.
   raycast(ox, oz, dx, dz, maxD, heightAt) {

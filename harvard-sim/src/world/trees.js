@@ -19,29 +19,89 @@ function limb(gb, a, b, r0, r1, n = 5) {
   }
 }
 
-// Broad shade tree (oak, maple): a stout trunk whose limbs disappear into one wide, soft crown.
-// About 13 m tall. `lobes` is the detail of the side masses.
-function broadGeo(detail, lobes) {
-  const gb = new GeoBuilder();
-  gb.color(TRUNK);
-  limb(gb, [0, 0, 0], [0.1, 5.4, 0], 0.42, 0.3, 6);
-  limb(gb, [0.1, 5.0, 0], [1.6, 8.2, 0.5], 0.24, 0.12); limb(gb, [0.1, 5.0, 0], [-1.4, 8.4, -0.9], 0.24, 0.12); limb(gb, [0.1, 5.0, 0], [-0.2, 8.8, 1.2], 0.22, 0.1);
-  gb.rgb(1, 1, 1); gb.blob(0, 9.7, 0, 4.5, 3.5, 4.5, detail, true);
-  gb.rgb(0.9, 0.9, 0.9); gb.blob(2.5, 8.8, 0.8, 3.1, 2.5, 3.1, lobes, true); gb.blob(-2.4, 9.0, -1.2, 3.0, 2.4, 3.0, lobes, true);
-  gb.rgb(1.05, 1.05, 1.05); gb.blob(0.4, 11.7, -0.5, 2.9, 2.2, 2.9, lobes, true);
-  return jitter(gb.geometry(), 0.2);
+// ---- foliage -------------------------------------------------------------------------------
+// A crown is a dark inner mass wrapped in clusters of leaf cards: quads carrying a texture of
+// individual leaves with gaps between them, so the outline is ragged and sky shows through.
+// Card normals point away from the crown's centre, which shades the whole crown like one volume.
+
+const PATCH = 0.02; // uv of the small solid square used by trunks, limbs and cores
+
+function leafTexture() {
+  const S = 256, cv = document.createElement('canvas'); cv.width = cv.height = S;
+  const g = cv.getContext('2d');
+  for (let i = 0; i < 300; i++) {
+    const a = hash01(i * 3 + 1) * 6.283, r = Math.pow(hash01(i * 3 + 2), 0.62) * 112;
+    const x = S / 2 + Math.cos(a) * r, y = S / 2 + Math.sin(a) * r;
+    if (x < 26 && y > S - 26) continue;                  // keep clear of the solid patch
+    const v = Math.round(150 + hash01(i * 7) * 105);      // light and dark leaves
+    g.fillStyle = `rgb(${v},${v},${v})`;
+    g.beginPath(); g.ellipse(x, y, 7 + hash01(i * 5) * 7, 4 + hash01(i * 9) * 4, hash01(i * 11) * 3.14, 0, 6.3); g.fill();
+  }
+  g.fillStyle = '#fff'; g.fillRect(0, S - 12, 12, 12);   // canvas bottom-left is uv (0, 0)
+  const t = new THREE.CanvasTexture(cv);
+  t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
+  return t;
 }
-// Vase-shaped tree (the Yard's elms and honey locusts): tall bare trunk, limbs arching up into a
-// crown held high so you can see under it. About 17 m.
-function vaseGeo(detail, lobes) {
-  const gb = new GeoBuilder();
+
+// Turns a GeoBuilder of solids plus a list of leaf clusters into one geometry with uvs.
+function withLeaves(gb, crown, clusters, size) {
+  const base = gb.geometry();
+  const P = Array.from(base.attributes.position.array), Nn = Array.from(base.attributes.normal.array), Cc = Array.from(base.attributes.color.array);
+  const U = new Array((P.length / 3) * 2).fill(PATCH);
+  const [cx, cy, cz, rx, ry, rz] = crown;
+  clusters.forEach(([ux, uy, uz, rad, dim = 1], i) => {
+    const x = cx + ux * rx * rad, y = cy + uy * ry * rad, z = cz + uz * rz * rad;
+    // shared normal: outward from the crown centre, tipped up so tops catch the light
+    let nx = ux, ny = uy + 0.45, nz = uz; const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+    const s = size * (0.85 + hash01(i * 13 + 4) * 0.4), shade = (0.82 + hash01(i * 17 + 2) * 0.3) * dim;
+    for (let k = 0; k < 3; k++) {
+      const a = hash01(i * 5 + 3) * 3.14 + (k * Math.PI) / 3, tilt = (hash01(i * 3 + k) - 0.5) * 0.9;
+      const rX = Math.cos(a), rZ = Math.sin(a);
+      const uX = -rZ * Math.sin(tilt), uY = Math.cos(tilt), uZ = rX * Math.sin(tilt);
+      const q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([e, f]) => [x + rX * s * e + uX * s * f, y + uY * s * f, z + rZ * s * e + uZ * s * f, 0.06 + (e + 1) * 0.47, 0.06 + (f + 1) * 0.47]);
+      for (const j of [0, 1, 2, 0, 2, 3]) { P.push(q[j][0], q[j][1], q[j][2]); Nn.push(nx, ny, nz); Cc.push(shade, shade, shade); U.push(q[j][3], q[j][4]); }
+    }
+  });
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(Nn, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(Cc, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+  g.computeBoundingSphere(); g.computeBoundingBox();
+  base.dispose();
+  return g;
+}
+
+// Points spread evenly over a sphere, leaving out the underside where the trunk comes in.
+function shell(n, floor, seed) {
+  const out = [];
+  for (let i = 0; i < n * 2 && out.length < n; i++) {
+    const y = 1 - (2 * (i + 0.5)) / (n * 2), r = Math.sqrt(1 - y * y), a = i * 2.39996 + seed;
+    if (y < floor) continue;
+    out.push([Math.cos(a) * r, y, Math.sin(a) * r, 0.78 + hash01(i * 7 + seed * 31) * 0.24]);
+  }
+  return out;
+}
+
+// Darker leaves inside the crown: they give it depth and hide the limbs from below.
+function inner(seed) {
+  return shell(7, -0.75, seed + 5).map(([x, y, z]) => [x, y, z, 0.5, 0.62]).concat([[0, -0.1, 0, 0.1, 0.55]]);
+}
+
+// Broad shade tree (oak, maple): stout trunk, a few heavy limbs, wide crown. About 13 m.
+function broadGeo(n) {
+  const gb = new GeoBuilder(), crown = [0, 9.4, 0, 4.2, 3.1, 4.2];
   gb.color(TRUNK);
-  limb(gb, [0, 0, 0], [0, 6.6, 0], 0.4, 0.28, 6);
-  limb(gb, [0, 6.2, 0], [2.2, 10.8, 0.7], 0.22, 0.1); limb(gb, [0, 6.2, 0], [-2.0, 11.0, -1.0], 0.22, 0.1); limb(gb, [0, 6.2, 0], [-0.5, 11.3, 1.9], 0.2, 0.09); limb(gb, [0, 6.2, 0], [0.6, 11.5, -1.9], 0.2, 0.09);
-  gb.rgb(1, 1, 1); gb.blob(0, 13.3, 0, 4.7, 3.6, 4.7, detail, true);
-  gb.rgb(0.9, 0.9, 0.9); gb.blob(2.8, 12.2, 0.9, 3.1, 2.4, 3.1, lobes, true); gb.blob(-2.6, 12.4, -1.3, 3.0, 2.4, 3.0, lobes, true);
-  gb.rgb(1.05, 1.05, 1.05); gb.blob(0, 15.3, 0.3, 3.0, 2.1, 3.0, lobes, true);
-  return jitter(gb.geometry(), 0.2);
+  limb(gb, [0, 0, 0], [0.1, 6.4, 0], 0.44, 0.3, 6);
+  limb(gb, [0.1, 5.6, 0], [1.9, 8.6, 0.6], 0.26, 0.14); limb(gb, [0.1, 5.6, 0], [-1.7, 8.8, -1.0], 0.26, 0.14); limb(gb, [0.1, 5.8, 0], [-0.3, 9.4, 1.5], 0.24, 0.12);
+  return withLeaves(gb, crown, shell(n, -0.5, 1).concat(inner(1)), 2.25);
+}
+// Vase-shaped tree (the Yard's elms and honey locusts): tall trunk, limbs arching up into a
+// crown held high so you can see under it. About 17 m.
+function vaseGeo(n) {
+  const gb = new GeoBuilder(), crown = [0, 12.6, 0, 4.4, 3.4, 4.4];
+  gb.color(TRUNK);
+  limb(gb, [0, 0, 0], [0, 8.2, 0], 0.42, 0.28, 6);
+  limb(gb, [0, 7.6, 0], [2.3, 11.4, 0.8], 0.24, 0.12); limb(gb, [0, 7.6, 0], [-2.1, 11.6, -1.1], 0.24, 0.12); limb(gb, [0, 7.8, 0], [-0.6, 12.0, 2.0], 0.22, 0.1); limb(gb, [0, 7.8, 0], [0.7, 12.2, -2.0], 0.22, 0.1);
+  return withLeaves(gb, crown, shell(n, -0.62, 2).concat(inner(2)), 2.3);
 }
 function coniferGeo() {
   const gb = new GeoBuilder();
@@ -54,29 +114,19 @@ function coniferGeo() {
   gb.rgb(1, 1, 1);
   gb.prism(0, 7.5, 0, 1.8, 11.6, 0.0, 6, 0.1, false);
   gb.prism(0, 10.0, 0, 1.0, 13.4, 0.0, 6, 0.4, false);
-  return gb.geometry();
-}
-// Nudge canopy vertices so the blobs do not read as perfect spheres (same nudge for shared vertices).
-function jitter(g, amt) {
-  const p = g.attributes.position.array, c = g.attributes.color.array;
-  for (let i = 0; i < p.length; i += 3) {
-    if (c[i + 1] < 0.6) continue;
-    const k = Math.round(p[i] * 31) * 7 + Math.round(p[i + 1] * 31) * 13 + Math.round(p[i + 2] * 31) * 17;
-    p[i] += (hash01(k) - 0.5) * amt * 2; p[i + 1] += (hash01(k + 1) - 0.5) * amt * 1.4; p[i + 2] += (hash01(k + 2) - 0.5) * amt * 2;
-  }
-  return g;
+  return withLeaves(gb, [0, 0, 0, 1, 1, 1], [], 1);
 }
 
 export function buildTrees(world, env, collider, quality) {
   const group = new THREE.Group();
   group.name = 'trees';
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: leafTexture(), alphaTest: 0.42, side: THREE.DoubleSide });
   mat.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = env.uniforms.uTime;
     sh.uniforms.uDissolve = env.uniforms.uDissolve;
     sh.vertexShader = sh.vertexShader
       .replace('#include <common>', '#include <common>\nuniform float uTime;')
-      .replace('#include <color_vertex>', '#include <color_vertex>\nif (color.g < 0.6) vColor.rgb = color.rgb;')
+      .replace('#include <color_vertex>', '#include <color_vertex>\nif (color.g < 0.2) vColor.rgb = color.rgb;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
         #ifdef USE_INSTANCING
           float sway = smoothstep(5.0, 15.0, position.y);
@@ -85,13 +135,12 @@ export function buildTrees(world, env, collider, quality) {
           transformed.z += cos(uTime * 0.95 + ph * 1.3) * 0.12 * sway;
         #endif`);
     // dissolve foliage that would otherwise sit between the camera and the player
-    sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uDissolve;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+    sh.fragmentShader = sh.fragmentShader.replace('#include <normal_fragment_begin>', '#include <normal_fragment_begin>\nnormal = normalize(vNormal);').replace('#include <common>', '#include <common>\nuniform float uDissolve;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
       float vd = length(vViewPosition);
-      if (uDissolve > 0.5 && vd < 6.5) { float th = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (th > (vd - 2.0) / 4.5) discard; }`);
+      if (uDissolve > 0.5 && vd < 6.5 && vMapUv.x > 0.05) { float th = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (th > (vd - 2.0) / 4.5) discard; }`);
   };
-  const lod = quality === 'low' ? 0 : 1;
-  const lobes = quality === 'high' ? 1 : 0;
-  const geos = { b: broadGeo(lod, lobes), v: vaseGeo(lod, lobes), c: coniferGeo() };
+  const clusters = quality === 'high' ? 20 : quality === 'medium' ? 15 : 10;
+  const geos = { b: broadGeo(clusters), v: vaseGeo(clusters), c: coniferGeo() };
   const { x0, z0 } = world.bounds;
   const chunks = new Map();
   const stride = quality === 'low' ? 2 : 1;

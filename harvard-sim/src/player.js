@@ -226,6 +226,8 @@ export function createPlayer(game, look) {
       const maxH = dist * hl;
       const hit = collider.raycast(cam.target.x, cam.target.z, camDir.x / hl, camDir.z / hl, maxH, (t) => cam.target.y + (t / hl) * camDir.y);
       if (hit < maxH) dist = Math.max(1.6, (hit - 0.35) / hl);
+      const trunk = collider.raycastPosts(cam.target.x, cam.target.z, camDir.x / hl, camDir.z / hl, Math.min(maxH, dist * hl), (t) => cam.target.y + (t / hl) * camDir.y);
+      if (trunk < dist * hl && trunk > 2.2) dist = Math.max(1.6, (trunk - 0.25) / hl);
     }
     cam.curDist = cam.curDist === undefined ? dist : dist < cam.curDist ? dist : cam.curDist + (dist - cam.curDist) * Math.min(1, dt * 4);
     camera.position.copy(cam.target).addScaledVector(camDir, cam.curDist);
