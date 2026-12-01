@@ -40,6 +40,15 @@
       <button type="button" data-ui="map">Map <kbd>M</kbd></button>
       <button type="button" data-ui="list">List <kbd>L</kbd></button>
       <button type="button" data-ui="menu">Menu <kbd>Esc</kbd></button>
+      <button type="button" data-act="view">View <kbd>V</kbd></button>
+      <button type="button" id="btn-say" class="online-only">Say <kbd>1-8</kbd></button>
+      <button type="button" data-act="tag" class="online-only">Tag <kbd>Y</kbd></button>
+    </div>
+    <div id="say-menu" hidden>
+      <button type="button" data-act="say0">Hi!</button><button type="button" data-act="say1">Follow me</button>
+      <button type="button" data-act="say2">Race you to the Quad</button><button type="button" data-act="say3">Go Crimson!</button>
+      <button type="button" data-act="say4">Anyone seen Remy?</button><button type="button" data-act="say5">The shuttle is here</button>
+      <button type="button" data-act="say6">Meet at the statue</button><button type="button" data-act="say7">Good luck on finals</button>
     </div>
   </div>
 
@@ -74,7 +83,7 @@
   <div id="touch">
     <div id="joy"><i id="joy-knob"></i></div>
     <div id="pad">
-      <button type="button" data-act="grapple" class="hero-only" aria-label="Grapple">Grapple</button>
+      <button type="button" data-act="grapple" class="hero-only fun-only" aria-label="Grapple">Grapple</button>
       <button type="button" data-act="counter" class="hero-only" aria-label="Counter">Counter</button>
       <button type="button" data-act="strike" class="hero-only big" aria-label="Strike">Hit</button>
       <button type="button" data-act="bike" class="civ-only" aria-label="Bike">Bike</button>

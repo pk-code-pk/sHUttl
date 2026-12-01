@@ -39,7 +39,7 @@ export function createNet(game) {
     ws.onopen = () => { retry = 0; api.sendLook(); };
     ws.onmessage = (e) => {
       let m; try { m = JSON.parse(e.data); } catch { return; }
-      if (m.t === 'hi') { api.online = true; api.id = m.id; api.name = m.n; api.it = m.it; for (const q of m.who) add(q.id, q.n, q.look); relabel(); game.ui.toast('Campus is live', `You are ${m.n}`, m.who.length ? `${m.who.length} other ${m.who.length === 1 ? 'person is' : 'people are'} here. Keys 1 to 8 say something, Y starts a game of tag.` : 'Just you on campus right now. Share the link.', 5200); }
+      if (m.t === 'hi') { document.documentElement.classList.add('online'); api.online = true; api.id = m.id; api.name = m.n; api.it = m.it; for (const q of m.who) add(q.id, q.n, q.look); relabel(); game.ui.toast('Campus is live', `You are ${m.n}`, m.who.length ? `${m.who.length} other ${m.who.length === 1 ? 'person is' : 'people are'} here. Keys 1 to 8 say something, Y starts a game of tag.` : 'Just you on campus right now. Share the link.', 5200); }
       else if (m.t === 'join') add(m.id, m.n, m.look);
       else if (m.t === 'leave') remove(m.id);
       else if (m.t === 'look') { const o = api.players.get(m.id); if (o) o.ch.setLook(m.look); }
@@ -58,7 +58,7 @@ export function createNet(game) {
         api.count = m.p.length;
       }
     };
-    ws.onclose = () => { api.online = false; for (const id of [...api.players.keys()]) remove(id); retry = Math.min(30, retry * 2 + 2); setTimeout(connect, retry * 1000); };
+    ws.onclose = () => { document.documentElement.classList.remove('online'); api.online = false; for (const id of [...api.players.keys()]) remove(id); retry = Math.min(30, retry * 2 + 2); setTimeout(connect, retry * 1000); };
     ws.onerror = () => {};
   };
   const send = (m) => { if (ws && ws.readyState === 1) ws.send(JSON.stringify(m)); };

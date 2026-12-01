@@ -163,6 +163,11 @@ export function createUI(game, ui = {}) {
   for (const b of document.querySelectorAll('[data-close]')) b.addEventListener('click', () => ui.close());
   for (const p of Object.values(el.panels)) p.addEventListener('pointerdown', (e) => { if (e.target === p) ui.close(); });
 
+  // quick-chat picker
+  const sayMenu = $('say-menu');
+  $('btn-say').addEventListener('click', (e) => { e.stopPropagation(); sayMenu.hidden = !sayMenu.hidden; });
+  sayMenu.addEventListener('click', () => { sayMenu.hidden = true; });
+
   // ---------- panels
   ui.open = (name) => {
     if (ui.panel === name) return ui.close();

@@ -38,6 +38,7 @@ async function boot() {
   const canvas = document.getElementById('scene');
   const touchy = matchMedia('(pointer: coarse)').matches || 'ontouchstart' in window;
   if (touchy) document.documentElement.classList.add('touch');
+  document.documentElement.classList.toggle('fun', !!state.fun);
   if (!state.quality) state.quality = touchy ? 'low' : (navigator.hardwareConcurrency || 8) <= 4 ? 'medium' : 'high';
   const Q = state.quality;
 
@@ -153,7 +154,7 @@ async function boot() {
     if (key === 'season' || key === 'time') { state[key] = val; env.apply(state.season, night.active ? 'watch' : state.time); audio.night = night.active || env.T.night > 0.5; audio.season = state.season; ui.clock(); }
     else if (key === 'watch') { state.watch = val === 'true' || val === true; if (state.watch) night.enter(); else night.exit(); }
     else if (key === 'quality') { state.quality = val; applyQuality(); env.apply(); if (val !== Q) ui.toast('Detail', `Set to ${val}`, 'Tree and crowd density change the next time you load the page.', 4200); }
-    else if (key === 'fun') { state.fun = val === 'true' || val === true; }
+    else if (key === 'fun') { state.fun = val === 'true' || val === true; document.documentElement.classList.toggle('fun', state.fun); }
     else if (key === 'muted') { state.muted = val === 'true' || val === true; audio.setMuted(state.muted); }
     state.save();
   };
