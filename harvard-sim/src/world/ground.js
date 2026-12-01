@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { GeoBuilder, ribbon, ribbonMesh, disc, triangulate } from './meshutil.js';
-import { lineLength, pointAlong, ringArea } from '../shared/geom.js';
+import { lineLength, pointAlong, ringArea, orientedBox } from '../shared/geom.js';
 
 const LEVEL = {
   park: 0.015, wood: 0.02, grass: 0.03, cemetery: 0.03, garden: 0.035, parking: 0.04, playground: 0.045, sand: 0.045,
@@ -9,9 +9,9 @@ const LEVEL = {
 };
 const FIXED = {
   parking: '#55575c', playground: '#c9a56a', sand: '#d8c698', construction: '#a38e6b', track: '#b4543b', plaza: '#a5a29b',
-  pool: '#4fb1d8', service: '#4e5055', road: '#3d3f45', sidewalk: '#a08878', footway: '#8f8d89', cycleway: '#7d807c',
+  pool: '#4fb1d8', service: '#4e5055', road: '#3d3f45', sidewalk: '#9e7566', footway: '#8f8d89', cycleway: '#7d807c',
   pedestrian: '#a09d97', steps: '#b3aea4', path: '#9a917f', stripe: '#e9e7e0', yellow: '#d9b23c',
-  court: '#3c7b6c', hardcourt: '#7f8388',
+  court: '#3c7b6c', hardcourt: '#7f8388', brickplaza: '#9a6452',
 };
 
 function flatMat(color, level, extra = {}) {
@@ -53,7 +53,8 @@ export function buildGround(world, env, collider) {
         else if (/basketball|skateboard|multi/.test(a.sport)) key = 'hardcourt';
       }
       if (a.k === 'cemetery') key = 'grass';
-      const y = LEVEL[a.k] ?? 0.03;
+      if (a.k === 'plaza' && !/Yard|Theatre|Quad/.test(a.name) && Math.abs(ringArea(a.ring)) < 5000) key = 'brickplaza';
+      const y = key === 'brickplaza' ? 0.066 : LEVEL[a.k] ?? 0.03;
       try { get(key).flat(a.ring, a.holes, y); } catch { /* degenerate polygon */ }
       if (a.k === 'pitch' || a.k === 'track') {
         const closed = a.ring.concat([a.ring[0]]);
@@ -62,7 +63,7 @@ export function buildGround(world, env, collider) {
     }
     for (const [key, gb] of byMat) {
       const seasonal = ['grass', 'park', 'garden', 'wood', 'pitch', 'flowerbed'].includes(key);
-      const mat = flatMat(seasonal ? env.S[key] : FIXED[key] || '#999', LEVEL[key] ?? 0.05);
+      const mat = flatMat(seasonal ? env.S[key] : FIXED[key] || '#999', key === 'brickplaza' ? 0.066 : LEVEL[key] ?? 0.05);
       if (seasonal) env.seasonal[key] = mat;
       add(gb, mat, `area-${key}`);
     }
@@ -143,6 +144,22 @@ export function buildGround(world, env, collider) {
     for (const d of world.decks) {
       const gb = d.pier ? wood : /Weeks|Anderson/.test(d.name) ? brick : stone;
       slab(gb, d.ring, d.pier ? 0.05 : 0.07, d.pier ? -0.9 : -1.2);
+      if (d.pier) continue;
+      // parapets on the two long sides (the ends stay open for the road)
+      const o = orientedBox(d.ring); if (!o) continue;
+      for (let i = 0, n = d.ring.length; i < n; i++) {
+        const a = d.ring[i], b = d.ring[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], l = Math.hypot(dx, dz);
+        if (l < 3 || Math.abs((dx * o.ux + dz * o.uz) / l) < 0.8) continue;
+        const mx = (a[0] + b[0]) / 2, mz = (a[1] + b[1]) / 2;
+        // only where the edge really is over water or at the bank, not across the roadway
+        const inx = o.cx - mx, inz = o.cz - mz, il = Math.hypot(inx, inz) || 1, rot = Math.atan2(-dz, dx);
+        const px = mx + (inx / il) * 0.3, pz = mz + (inz / il) * 0.3;
+        gb.box(px, 0.07, pz, l, 0.95, 0.42, rot);
+        stone.box(px, 1.02, pz, l + 0.1, 0.14, 0.56, rot);
+        const posts = Math.max(1, Math.round(l / 9));
+        for (let k = 0; k <= posts; k++) stone.box(a[0] + (dx * k) / posts + (inx / il) * 0.3, 0.07, a[1] + (dz * k) / posts + (inz / il) * 0.3, 0.7, 1.35, 0.7, rot);
+        collider.addSeg(a[0], a[1], b[0], b[1], 1.1, 0);
+      }
     }
     for (const b of world.bridgeLines) {
       const left = [], right = [];

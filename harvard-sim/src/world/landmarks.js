@@ -155,6 +155,24 @@ export function buildLandmarks(world, env, collider, game) {
     const x = o.cx + o.ux * sgn * (o.hl - 2.6 * s), z = o.cz + o.uz * sgn * (o.hl - 2.6 * s);
     steeple(gb, x, z, b.h * 0.9, s * 0.8, '#' + b.wallColor.getHexString(), h < 0.6 ? WHITE : h < 0.8 ? '#5f8f80' : SLATE, Math.atan2(-o.uz, o.ux));
   }
+  // observatory domes on the Science Center's top terrace
+  if (world.scienceCenter && world.scienceCenter.tiers.length) {
+    const t = world.scienceCenter.tiers[world.scienceCenter.tiers.length - 1], o = world.scienceCenter.o;
+    for (const u of [-0.32, 0.12]) {
+      const x = t.cx + o.ux * o.hl * u, z = t.cz + o.uz * o.hl * u;
+      gb.color(C('#b9b1a3')); gb.prism(x, t.h, z, 2.6, t.h + 1.4, 2.6, 12, 0, true);
+      gb.color(C('#c9ced3')); gb.blob(x, t.h + 1.4, z, 2.5, 2.5, 2.5, 1);
+    }
+  }
+  // the copper-roofed kiosk in the middle of the Square
+  {
+    const k = B('Cambridge KiOSK');
+    if (k) { const r = Math.sqrt(k.area / Math.PI) * 1.15; gb.color(C('#6c8a78')); gb.prism(k.cx, k.h, k.cz, r + 0.6, k.h + 0.5, r + 0.3, 14, 0, true); gb.blob(k.cx, k.h + 0.5, k.cz, r, r * 0.55, r, 1); gb.color(C(GOLD)); gb.blob(k.cx, k.h + 0.5 + r * 0.55, k.cz, 0.25, 0.3, 0.25, 0); }
+  }
+  { // the round visitor booth beside it
+    const v = B("Cambridge Visitor's Information Center");
+    if (v) { const r = Math.sqrt(v.area / Math.PI) * 1.2; gb.color(C('#3d4a44')); gb.prism(v.cx, v.h, v.cz, r + 0.4, v.h + 0.35, r + 0.2, 12, 0, true); gb.blob(v.cx, v.h + 0.35, v.cz, r, r * 0.5, r, 0); }
+  }
   group.add(meshOf(gb));
 
   // ---------- John Harvard
@@ -322,7 +340,8 @@ export function buildLandmarks(world, env, collider, game) {
     if (!door) continue;
     let rx = b.cx, rz = b.cz;
     if (!pointInPoly(rx, rz, b.ring, b.holes)) [rx, rz] = spotOn(b, door[0] - b.cx, door[1] - b.cz);
-    const top = b.top(rx, rz);
+    const hi = collider.solidAt(rx, rz);
+    const top = hi ? hi.top(rx, rz) : b.top(rx, rz);
     for (const [x, y, z] of [[door[0], 0, door[1]], [rx, top, rz]]) {
       marker.color(C('#e7b84f'));
       marker.prism(x, y + 0.14, z, 1.25, y + 0.2, 1.25, 16, 0, true);

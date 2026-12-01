@@ -7,7 +7,7 @@ const C = (hex) => new THREE.Color(hex);
 const pal = (list) => list.map(C);
 
 const PAL = {
-  uni: pal(['#a05c48', '#a8644e', '#99573f', '#ab6b54', '#9d5f4b', '#a36047']),
+  uni: pal(['#95513f', '#9c5946', '#8c4b3b', '#9f604d', '#925544', '#985542']),
   res: pal(['#e9e1d0', '#d8c7a6', '#c8d0c2', '#b6c2ce', '#f1eee6', '#9b3f35', '#7f8c6c', '#e2cf8e', '#8993a0', '#756659', '#c9bba3', '#dfd6c6', '#a9b5a2']),
   apt: pal(['#a9644c', '#b37458', '#bf9373', '#cdbda2', '#9d5a46', '#d4c7b1', '#ad5f49']),
   com: pal(['#c8beae', '#b6a38d', '#a5513d', '#d5cfc3', '#96918a', '#bfae98', '#8d4a3a']),
@@ -26,7 +26,7 @@ const ROOF_COPPER = C('#6f9c8b');
 
 // Buildings that are not red brick.
 const NAMED = {
-  'University Hall': '#e4e1d8', 'Harvard Science Center': '#cbc4b6', 'Smith Campus Center': '#c2bbad', 'William James Hall': '#dcd8ce',
+  'University Hall': '#e4e1d8', 'Harvard Science Center': '#c4b8a4', 'Smith Campus Center': '#c2bbad', 'William James Hall': '#dcd8ce',
   'Mather House': '#b8b0a2', 'Mather House Tower': '#bcb4a6', 'Leverett F Tower': '#cdc5b6', 'Leverett G Tower': '#cdc5b6',
   'Peabody Terrace': '#c9c2b4', 'Carpenter Center': '#c6c0b3', 'Gund Hall': '#c0b9ab', 'Science and Engineering Complex': '#c3c9ce',
   'Northwest Building': '#aebbc2', 'Widener Library': '#b0705a', 'Memorial Hall': '#94412f', 'Memorial Hall Tower': '#94412f',
@@ -155,6 +155,7 @@ const STEEP_BANDED = new Set(['Memorial Hall', 'Annenberg Hall']);
 // Decide what kind of roof a footprint gets.
 function roofPlan(b) {
   if (b.minH > 0 || b.cat === 'roof' || b.cat === 'parking' || FLAT.has(b.name)) return { kind: 'flat' };
+  if (b.name === 'Cambridge KiOSK') return { kind: 'flat' };
   let shape = b.roof;
   const banded = STEEP_BANDED.has(b.name);
   if (b.name === 'Memorial Church' || banded) shape = 'gabled';
@@ -412,13 +413,13 @@ export function buildBuildings(world, env, collider) {
     if (!B) chunks.set(key, (B = new BBuf()));
     emitBuilding(B, b);
     if (b.cat === 'roof') continue;
-    if (b.minH < 2.4) {
+    if (b.minH < 2.4 || b.tier) {
       collider.currentOwner = b.i;
       collider.addRing(b.ring, b.h, b.minH);
       for (const h of b.holes) collider.addRing(h, b.h, b.minH);
       collider.currentOwner = -1;
     }
-    if (b.minH === 0) collider.addSolid(b);
+    if (b.minH === 0 || b.tier) collider.addSolid(b);
   }
   const mat = makeBuildingMaterial(env);
   const group = new THREE.Group();

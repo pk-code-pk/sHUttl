@@ -40,7 +40,7 @@ export function createUI(game, ui = {}) {
     toastTimer = setTimeout(() => {
       el.toast.classList.add('out');
       setTimeout(() => { el.toast.hidden = true; toastTimer = null; nextToast(); }, 420);
-    }, t.ms || 5200);
+    }, queue.length ? Math.min(2600, t.ms || 5200) : t.ms || 5200);
   };
   ui.toast = (kicker, title, body, ms) => { queue.push({ kicker, title, body, ms }); nextToast(); };
 

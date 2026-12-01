@@ -125,6 +125,29 @@ export function buildTrees(world, env, collider, quality) {
     group.add(mesh);
     meshes.push(mesh);
   }
+  // fallen leaves under the deciduous trees (autumn only)
+  let litter = null;
+  if (quality !== 'low') {
+    const cv = document.createElement('canvas'); cv.width = cv.height = 128;
+    const g = cv.getContext('2d');
+    for (let i = 0; i < 260; i++) {
+      const a = hash01(i * 3) * 6.283, r = Math.sqrt(hash01(i * 3 + 1)) * 60;
+      g.fillStyle = `rgba(255,255,255,${0.75 + hash01(i * 7) * 0.25})`;
+      g.beginPath(); g.ellipse(64 + Math.cos(a) * r, 64 + Math.sin(a) * r, 1.0 + hash01(i * 5) * 0.9, 0.7 + hash01(i * 9) * 0.5, hash01(i) * 3, 0, 7); g.fill();
+    }
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+    const plane = new THREE.PlaneGeometry(1, 1); plane.rotateX(-Math.PI / 2);
+    const list = world.trees.map((t, i) => ({ t, i })).filter(({ t, i }) => t.kind < 2 && i % 2 === 0 && !world.isRiver(t.x, t.z));
+    litter = new THREE.InstancedMesh(plane, new THREE.MeshLambertMaterial({ map: tex, alphaTest: 0.5, transparent: false, polygonOffset: true, polygonOffsetFactor: -7, polygonOffsetUnits: -14 }), list.length);
+    list.forEach(({ t, i }, n) => {
+      const sc = 9 + t.size * 6;
+      dummy.position.set(t.x + (hash01(i) - 0.5) * 3, 0.15, t.z + (hash01(i + 9) - 0.5) * 3); dummy.rotation.set(0, hash01(i * 5) * 6.283, 0); dummy.scale.set(sc, 1, sc); dummy.updateMatrix();
+      litter.setMatrixAt(n, dummy.matrix);
+    });
+    litter.userData = { list }; litter.receiveShadow = true; litter.frustumCulled = false; litter.renderOrder = 1;
+    litter.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(list.length * 3), 3);
+    group.add(litter);
+  }
   const col = new THREE.Color();
   const recolor = (e) => {
     const S = e.S, pal = S.leaves.map((c) => new THREE.Color(c)), con = new THREE.Color(S.conifer);
@@ -140,6 +163,11 @@ export function buildTrees(world, env, collider, quality) {
         mesh.setColorAt(n, col);
       });
       mesh.instanceColor.needsUpdate = true;
+    }
+    if (litter) {
+      litter.visible = e.season === 'autumn';
+      litter.userData.list.forEach(({ i }, n) => { col.copy(pal[Math.floor(hash01(i * 11 + 5) * pal.length) % pal.length]).multiplyScalar(0.8); litter.setColorAt(n, col); });
+      litter.instanceColor.needsUpdate = true;
     }
   };
   env.listeners.push(recolor);

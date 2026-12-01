@@ -49,6 +49,10 @@ export function createPlayer(game, look) {
         if (best) { tmp.x = best.tx; tmp.z = best.tz; }
       }
       collider.resolve(tmp, RADIUS + 0.1, 0);
+      // being pushed off one wall can land you inside the next footprint; step out again if so
+      for (let r = 2; r < 60 && collider.solidAt(tmp.x, tmp.z); r += 2) {
+        for (let a = 0; a < 12; a++) { const tx = x + Math.cos(a * 0.524) * r, tz = z + Math.sin(a * 0.524) * r; if (!collider.solidAt(tx, tz) && !world.isWater(tx, tz)) { tmp.x = tx; tmp.z = tz; break; } }
+      }
       p.pos.x = tmp.x; p.pos.z = tmp.z;
     }
     if (heading !== undefined) { p.heading = heading; p.cam.yaw = heading + Math.PI; }

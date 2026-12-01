@@ -15,6 +15,9 @@ export function decodeWorld(raw) {
     };
     const c = ringCentroid(ring);
     o.cx = c[0]; o.cz = c[1];
+    // booths, kiosks and sheds: a tiny footprint is never a tall building
+    if (!o.minH && o.area < 45 && o.h > 4.2 && o.cat !== 'church') o.h = 3.4;
+    else if (!o.minH && o.area < 90 && o.h > 6.6 && (o.cat === 'res' || o.cat === 'com')) o.h = 6.4;
     return o;
   });
   world.buildingByName = new Map();
@@ -33,6 +36,27 @@ export function decodeWorld(raw) {
   world.bridgeLines = raw.bridgeLines.map((b) => ({ p: unpackPts(b.p), w: b.w, pier: !!b.pier }));
   world.barriers = raw.barriers.map((b) => ({ k: b.k, p: unpackPts(b.p) }));
   world.stadiums = raw.stadiums.map((s) => ({ name: s.n, ring: unpackPts(s.r) }));
+  // The Science Center is a ziggurat: a low base with terraces stepping back from the Yard side.
+  {
+    const sc = world.buildingByName.get('Harvard Science Center');
+    const o = sc && orientedBox(sc.ring);
+    if (o) {
+      let vx = -o.uz, vz = o.ux; if (vz < 0) { vx = -vx; vz = -vz; }      // across the building, pointing south
+      const base = 9.5, step = 4.2;
+      sc.h = base;
+      world.scienceCenter = { tiers: [], o, vx, vz };
+      for (let k = 1; k <= 4; k++) {
+        const a = o.hl * (0.66 - k * 0.035), n0 = -o.hw * 0.92, n1 = o.hw * (0.86 - k * 0.38);
+        if (n1 - n0 < 6) break;
+        const P = (u, v) => [o.cx + o.ux * u + vx * v, o.cz + o.uz * u + vz * v];
+        const ring = [P(-a, n0), P(a, n0), P(a, n1), P(-a, n1)];
+        if (ringArea(ring) < 0) ring.reverse();
+        const c = ringCentroid(ring);
+        const t = { i: world.buildings.length, ring, holes: [], h: base + k * step, minH: base + (k - 1) * step - 0.05, cat: 'uni', name: 'Harvard Science Center', roof: '', roofH: 0, hv: true, col: '', mat: '', rc: '', bounds: ringBounds(ring), area: Math.abs(ringArea(ring)), cx: c[0], cz: c[1], tier: true };
+        world.buildings.push(t); world.scienceCenter.tiers.push(t);
+      }
+    }
+  }
   // The stadium is modelled by hand, so drop the footprints mapped inside it.
   for (const st of world.stadiums) for (const b of world.buildings) if (pointInPoly(b.cx, b.cz, st.ring, null)) b.skip = true;
   world.trees = [];

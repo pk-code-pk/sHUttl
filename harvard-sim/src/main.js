@@ -15,6 +15,7 @@ import { createUI } from './ui.js';
 import { renderBaseMap, createMinimap, createBigMap } from './map.js';
 import { createAudio } from './audio.js';
 import { createNight } from './night.js';
+import { createTraffic } from './traffic.js';
 import { loadState, QUESTS } from './state.js';
 import { project } from './shared/geom.js';
 
@@ -92,6 +93,7 @@ async function boot() {
   ui.loading('Dispatching shuttles', 0.88); await frame();
   const shuttles = (game.shuttles = createShuttles(game));
   const life = (game.life = createLife(game, Q));
+  const traffic = createTraffic(game, Q);
   const beacons = createBeacons(world, collider, scene);
   for (const id of game.found) beacons.hide(id);
   ui.loading('Drawing the map', 0.95); await frame();
@@ -286,7 +288,14 @@ async function boot() {
     if (tick > 0.2) {
       tick = 0;
       const p = player.pos;
-      for (const l of world.landmarks) if (!game.found.has(l.id) && Math.hypot(l.x - p.x, l.z - p.z) < l.r) { discover(l); break; }
+      // found by reaching the marker, or by walking up to any side of the building itself
+      const touching = new Set();
+      for (let a = 0; a < 8; a++) { const s = collider.solidAt(p.x + Math.cos(a * 0.785) * 9, p.z + Math.sin(a * 0.785) * 9); if (s && s.name) touching.add(s.name); }
+      for (const l of world.landmarks) {
+        if (game.found.has(l.id)) continue;
+        const d = Math.hypot(l.x - p.x, l.z - p.z);
+        if (d < l.r || (l.building && d < l.r + 90 && touching.has(l.building))) { discover(l); break; }
+      }
       if (!state.quests.widener) { const w = world.landmarks.find((l) => l.id === 'widener'); if (w && p.y > 3.6 && p.y < 7 && Math.hypot(w.x - p.x, w.z - p.z) < 80) complete('widener'); }
       if (!state.quests.weeks) { const w = world.landmarks.find((l) => l.id === 'weeks'); if (w && Math.hypot(w.x - p.x, w.z - p.z) < 14 && world.isDeck(p.x, p.z)) complete('weeks'); }
       if (!state.quests.fifty && world.fiftyYard && Math.hypot(world.fiftyYard.x - p.x, world.fiftyYard.z - p.z) < 5) complete('fifty');
@@ -364,6 +373,7 @@ async function boot() {
     if (game.freeCam) { const c = game.freeCam; camera.position.set(c[0], c[1], c[2]); camera.lookAt(c[3], c[4], c[5]); }
     shuttles.update(dt, shuttles.riding ? null : player.pos);
     life.update(dt, player.pos, t);
+    traffic.update(dt, player.pos);
     beacons.update(t);
     particles.update(dt, camera.position);
     env.follow(game.freeCam ? tmpV.set(game.freeCam[3], 0, game.freeCam[5]) : game.mode === 'title' ? tmpV.set(camera.position.x - 60, 0, camera.position.z - 40) : player.pos, camera);
