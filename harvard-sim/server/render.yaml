@@ -1,0 +1,11 @@
+# Render blueprint for the presence relay. In Render: New > Blueprint, pick this repository and
+# branch, and give this file's path (harvard-sim/server/render.yaml).
+services:
+  - type: web
+    name: harvard-sim-relay
+    runtime: node
+    plan: free
+    rootDir: harvard-sim/server
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /

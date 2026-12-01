@@ -39,6 +39,7 @@ const options = {
   bundle: true,
   format: 'esm',
   target: 'es2020',
+  define: { __CAMPUS_SERVER__: JSON.stringify(process.env.CAMPUS_SERVER || '') },
   outfile: path.join(DIST, 'assets/app.js'),
   minify: !serve,
   sourcemap: serve,

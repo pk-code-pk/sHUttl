@@ -6,10 +6,13 @@
 // There is no free text and no accounts, so there is nothing to moderate and nothing personal
 // stored. Everything is in memory and gone when a player disconnects.
 
+import http from 'node:http';
 import { WebSocketServer } from 'ws';
 
 const PORT = +(process.env.PORT || 8787), MAX = 80, PHRASES = 8, TICK = 125;
-const wss = new WebSocketServer({ port: PORT, maxPayload: 2048 });
+// Plain HTTP answers health checks (hosts such as Render need one); WebSockets share the port.
+const server = http.createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/plain', 'access-control-allow-origin': '*' }); res.end(`campus relay ok, ${players.size} on campus\n`); });
+const wss = new WebSocketServer({ server, maxPayload: 2048 });
 const players = new Map(); // ws -> player
 let nextId = 1, it = 0, itSince = 0;
 
@@ -52,4 +55,4 @@ setInterval(() => {
   all({ t: 'w', p: w });
 }, TICK);
 setInterval(() => { for (const [ws, p] of players) { if (!p.alive) { ws.terminate(); continue; } p.alive = false; try { ws.ping(); } catch { /* closing */ } } }, 15000);
-console.log(`campus relay listening on :${PORT}`);
+server.listen(PORT, () => console.log(`campus relay listening on :${PORT}`));
