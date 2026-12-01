@@ -20,6 +20,13 @@ import { createRuns } from './runs.js';
 import { createNet } from './net.js';
 import { loadState, QUESTS } from './state.js';
 import { project } from './shared/geom.js';
+import { inject } from '@vercel/analytics';
+
+// Visitor and page-view counts on the deployed site (Vercel Web Analytics: no cookies). Skipped on a
+// developer's machine and in embedded previews, where the Vercel endpoint does not exist.
+if (!/^(localhost|127\.|\[::1\])/.test(location.hostname) && location.protocol === 'https:' && !/claude/.test(location.hostname)) {
+  try { inject({ mode: 'production' }); } catch { /* analytics must never stop the game loading */ }
+}
 
 const ZONES = [
   ['Harvard Yard', 42.3744, -71.1169, 175], ['Harvard Square', 42.3733, -71.1192, 105], ['Science Center Plaza', 42.3761, -71.1166, 70],
