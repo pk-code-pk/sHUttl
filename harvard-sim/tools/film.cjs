@@ -62,7 +62,7 @@ function film(endUrl) {
       frame(t, k) { keys(); if (k === 12) inp.press('grapple'); if (k > 44) keys('KeyW'); } },
     { n: 156, begin() { crime = N.crimes.find((c) => !c.done); tp(crime.x + 11, crime.z + 1, Math.atan2(11, 1)); p.cam.pitch = 0.2; p.cam.dist = 7.5; caption('Yale pranksters are loose', crime.def.text); },
       frame(t, k) { keys(); if (k < 20) { keys('KeyW'); return; } if (k % 9 === 0) { if (crime.enemies.some((e) => e.state === 'windup' && e.t > 0.22)) inp.press('counter'); else inp.press('strike'); } } },
-    { n: 99, begin() { hud(false); keys(); caption(''); card.hidden = false; card.innerHTML = `<h1>Harvard<br>Simulator</h1><div class="rule"></div><p>${endUrl ? `Play it free at ${endUrl}` : 'Play it free in your browser'}</p><p class="fine">Unofficial student project. Not affiliated with Harvard University.</p>`; },
+    { n: 99, begin() { if (!N.active) g.setSetting('watch', true); hud(false); keys(); caption(''); card.hidden = false; card.innerHTML = `<h1>Harvard<br>Simulator</h1><div class="rule"></div><p>${endUrl ? `Play it free at ${endUrl}` : 'Play it free in your browser'}</p><p class="fine">Unofficial student project. Not affiliated with Harvard University.</p>`; },
       frame(t) { const a = 2.2 + t * 0.5; g.freeCam = [j.x + Math.cos(a) * 190, 95, j.z + Math.sin(a) * 190, j.x + 40, 10, j.z]; card.style.opacity = Math.min(1, t * 4); } },
   ];
   window.__film = {
